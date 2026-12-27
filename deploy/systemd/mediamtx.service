@@ -1,0 +1,20 @@
+[Unit]
+Description=MediaMTX (camera streaming server) for baby monitor
+After=network-online.target __AFTER__
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+Group=__USER__
+SupplementaryGroups=video audio render
+WorkingDirectory=__WORKDIR__
+# Wait up to 30 s for the hub to generate the config (hub role only)
+ExecStartPre=/bin/sh -c 'for i in $(seq 30); do [ -f "__CONFIG__" ] && exit 0; sleep 1; done; echo "config __CONFIG__ missing"; exit 1'
+ExecStart=/usr/local/bin/mediamtx __CONFIG__
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,23 @@
+[Unit]
+Description=Baby monitor hub (web app)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+Group=__USER__
+WorkingDirectory=__REPO__
+EnvironmentFile=__REPO__/.env
+Environment=NODE_ENV=production
+ExecStart=__NODE__ __REPO__/dist/server.js
+Restart=always
+RestartSec=3
+# Hardening (GPIO via pinctrl needs /dev/gpiomem; the gpio group grants it)
+NoNewPrivileges=false
+ProtectSystem=full
+ReadWritePaths=__REPO__/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

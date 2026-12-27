@@ -1,0 +1,342 @@
+# Baby Monitor / Security Camera Hub for Raspberry Pi
+
+A self-hosted camera system that runs entirely on your LAN. One Raspberry Pi (the **hub**) serves a
+password-protected website with sub-second video and audio; other Pis (optional **nodes**) can each
+add a camera. Phones and tablets watch through a web browser or a home-screen app, on the LAN or
+over your home VPN. Nothing leaves the house and no cloud account is involved.
+
+Two modes, switched from the Settings page:
+
+| Mode | What you get |
+|---|---|
+| **Baby monitor** | One camera full screen, audio level meter, noise alert (flash + beep), night mode (dim red UI, dimmed video), keep-screen-awake, camera switcher, IR illuminator toggle |
+| **Security cameras** | Grid of all cameras with live timestamps, click-through single view, continuous recording with retention, recordings browser |
+
+Both modes share: login with admin/viewer roles, a Settings page, a Logs page (web app, MediaMTX, and
+errors reported by phones' browsers), and an RTSP output that Home Assistant can consume.
+
+---
+
+## How it works
+
+```
+ Camera node (Pi Zero W)        Camera node (Pi, USB cam + mic)
+ ┌──────────────────────┐      ┌──────────────────────┐
+ │ MediaMTX             │      │ MediaMTX             │
+ │  rpiCamera -> RTSP   │      │  ffmpeg -> RTSP      │
+ └──────────┬───────────┘      └──────────┬───────────┘
+            │ rtsp://zero1.local:8554/cam │ rtsp://porch.local:8554/cam
+            ▼                             ▼
+ ┌───────────────────────────────────────────────────────────┐
+ │ HUB (Raspberry Pi 3 or better)                            │
+ │                                                           │
+ │  MediaMTX ── local cameras (ribbon / USB) ── pulls nodes  │
+ │     │  WebRTC (localhost only)   RTSP :8554 (LAN) ──────────▶ Home Assistant / VLC
+ │     ▼                                                     │
+ │  Hub web app (Node.js) ── login, settings, logs, WHEP proxy
+ │     ▼                                                     │
+ │  Caddy ── HTTPS :443 with a local certificate authority   │
+ └───────────────────────────┬───────────────────────────────┘
+                             ▼
+                iPad / iPhone / laptop (LAN or VPN)
+```
+
+* **[MediaMTX](https://github.com/bluenviron/mediamtx)** does all the media work: reads the Pi
+  ribbon camera natively, takes USB cameras through `ffmpeg`, pulls remote nodes over RTSP, records,
+  and serves **WebRTC** to browsers. WebRTC is the only option that gives sub-second latency with
+  audio on iPhone/iPad Safari.
+* **The hub web app** (`src/`) owns the configuration. It generates `data/mediamtx.yml` from your
+  settings, proxies the WebRTC signaling (WHEP) to MediaMTX only for logged-in users, and renders the UI.
+  MediaMTX itself is bound to localhost, so nothing is reachable without a session.
+* **Caddy** terminates HTTPS using its own local CA (`tls internal`). HTTPS matters on iOS: secure
+  cookies, the screen wake lock and "Add to Home Screen" all need it.
+* A **single-Pi setup is just a hub with a local camera**. Nodes are optional and can be added later.
+
+Media flows directly between the browser and MediaMTX over UDP/TCP port 8189 (encrypted DTLS-SRTP);
+only the signaling goes through the web app.
+
+---
+
+## Hardware guide
+
+| Board | Role | Notes |
+|---|---|---|
+| Pi 3 / 3B+ / 4 / 5 | hub (+ its own camera) | Pi 3B has 2.4 GHz Wi-Fi only; wired Ethernet is strongly recommended for the hub |
+| Pi 2 | hub (light) or node | No Wi-Fi: needs Ethernet. Fine for 1–2 cameras |
+| Pi Zero W / Zero 2 W | node only | Hardware H.264 encoder makes 720p streaming cheap, but it is too small for the web app |
+| Pi 5 | hub | No hardware H.264 encoder: software encode, keep to 720p and 1–2 local cameras |
+
+* **Ribbon cameras never have microphones.** Add a cheap USB mic (works on a Zero W via a USB OTG adapter)
+  and set it as the camera's *Audio device*.
+* **USB cameras** with built-in mics are the easiest. Check what they can deliver with
+  `v4l2-ctl --list-formats-ext -d /dev/video0` (MJPEG at 1280x720 is typical; Logitech C920-class
+  cameras output H.264 directly, which the capture script can pass through).
+* **Night vision / IR:** the standard Pi camera has an IR-cut filter and sees nearly nothing from an
+  IR illuminator. Use the **NoIR** camera module (or a USB camera sold as "night vision") with an
+  **850 nm** illuminator placed 1–2 m from the crib, not inside it. 850 nm shows a faint red glow;
+  940 nm is invisible but needs a more sensitive sensor. See [IR illuminator control](#ir-illuminator-control).
+
+---
+
+## Quick start on your Mac (development)
+
+Prerequisites: Node.js 20+, `ffmpeg` (`brew install ffmpeg`), `curl`.
+
+```bash
+git clone <this repo> && cd baby-monitor
+npm install
+npm run dev:all        # downloads MediaMTX into .cache/, starts hub + MediaMTX
+```
+
+Open <http://127.0.0.1:3000>, create the admin account, then **Settings → Cameras → Add camera**:
+
+* **Test pattern (no camera)**: colour bars plus a 440 Hz tone. Proves the whole pipeline without any hardware.
+* **macOS camera**: device `0` is usually the FaceTime camera, audio `1` the built-in mic. List them with
+  `ffmpeg -f avfoundation -list_devices true -i ""`. macOS will ask for Camera and Microphone permission
+  for your terminal app (System Settings → Privacy & Security); until granted, ffmpeg hangs or logs
+  `Cannot use MacBook Pro Microphone` and the camera shows *offline*.
+
+Save, wait a few seconds, and open **Monitor** (baby mode) or **Cameras** (security mode).
+
+Other commands:
+
+```bash
+npm run dev        # hub only (run MediaMTX yourself)
+npm test           # unit tests (settings schema, config generator, WHEP proxy, passwords)
+npm run typecheck
+npm run build && npm start
+npm run cli -- list-users | create-user <u> <p> [admin|viewer] | reset-password <u> <p> | write-mediamtx
+```
+
+Runtime state lives in `data/` (git-ignored): `settings.json`, `users.json`, `sessions.json`,
+`mediamtx.yml`, `logs/`, `recordings/`.
+
+---
+
+## Installing the hub on a Raspberry Pi
+
+1. Flash **Raspberry Pi OS Lite** (Bookworm or newer) with Raspberry Pi Imager. Use the 64-bit image on
+   a Pi 3/4/5 and the 32-bit image on a Pi 2 or Zero. In the imager's settings enable SSH, set the
+   user, Wi-Fi (if not wired) and a hostname such as `babymonitor`.
+2. SSH in, then:
+
+   ```bash
+   sudo apt update && sudo apt install -y git
+   git clone https://github.com/<you>/baby-monitor.git
+   cd baby-monitor
+   sudo ./deploy/install.sh --role hub            # add --hostname babymonitor to set the name
+   ```
+
+   The installer detects the board, installs ffmpeg/rpicam-apps/Node.js/MediaMTX/Caddy, builds the app,
+   writes `.env` with a random session secret, creates systemd services (`monitor-hub`, `mediamtx`,
+   `caddy`) and prints the URL.
+3. Open `https://babymonitor.local/` (or the IP it printed). The first visit creates the admin account.
+4. **Settings → Cameras → Add camera**, choose *Raspberry Pi camera (ribbon)* or *USB camera*, fill in
+   the device (`/dev/video0`) and, for audio, the ALSA device (`arecord -l` lists them; `plughw:1,0` is
+   typical for a USB mic or USB camera mic). Save.
+5. Set **Network → Additional WebRTC hosts** to the hub's LAN IP (the installer pre-fills the
+   addresses it found). If you reach the house through a VPN, also add the address phones use over
+   the VPN. This is what the browser connects to for the media itself.
+
+Services and ports on the hub:
+
+| Port | Who | Bound to |
+|---|---|---|
+| 443 / 80 | Caddy (HTTPS site, `/ca.crt` on HTTP) | LAN |
+| 8189 UDP+TCP | WebRTC media (ICE) | LAN |
+| 8554 | RTSP output for Home Assistant / VLC | LAN |
+| 3000 | hub web app | localhost |
+| 8889, 9996, 9997 | MediaMTX WebRTC, playback, control API | localhost |
+
+Useful commands:
+
+```bash
+journalctl -u monitor-hub -f      # web app
+journalctl -u mediamtx -f         # streaming server + ffmpeg/rpicam output
+journalctl -u caddy -f
+sudo systemctl restart mediamtx   # also available as a button on the Settings page
+./deploy/update.sh                # pull from GitHub, rebuild, restart
+```
+
+### Running without Caddy (testing only)
+
+`sudo ./deploy/install.sh --role hub --no-caddy` skips HTTPS. Set `HOST=0.0.0.0` in `.env` to reach the
+app at `http://<ip>:3000`. Safari on iOS will refuse the wake lock and home-screen mode over plain HTTP.
+
+---
+
+## Adding camera nodes (extra Pis)
+
+On each additional Pi (a Zero W is ideal):
+
+```bash
+git clone https://github.com/<you>/baby-monitor.git && cd baby-monitor
+sudo ./deploy/install.sh --role node --camera pi --hostname nursery-cam
+# or: --camera usb --device /dev/video0 --audio plughw:1,0 --name porch
+# optional: --width 1280 --height 720 --fps 25 --bitrate 2000
+```
+
+The node runs only MediaMTX and publishes `rtsp://nursery-cam.local:8554/cam`. On the hub add a camera
+with source **Remote node / RTSP URL** and that address. Settings for a node are in
+`/etc/baby-monitor/node.env`; after editing run `sudo ./deploy/gen-node-config.sh && sudo systemctl restart mediamtx`.
+
+Nodes pull about 2 Mbit/s per camera over Wi-Fi at the default settings; the hub does not re-encode.
+
+---
+
+## iPhone / iPad setup
+
+1. **Trust the hub's certificate (once per device).** In Safari open `http://<hub-ip>/ca.crt`
+   (plain HTTP). Allow the profile download, then install it under *Settings → General → VPN & Device
+   Management*. Finally enable it under *Settings → General → About → Certificate Trust Settings*.
+   After this `https://babymonitor.local` loads with no warnings.
+   *Alternative:* if you own a domain, point a name at the hub's private IP and use a real certificate
+   (Caddy DNS challenge); then nothing needs installing. Ask if you want this wired up.
+2. Open the site, log in, tap the share button → **Add to Home Screen**. It then opens full screen like an app.
+3. **Sound:** iOS never auto-plays audio. The player starts muted; tap *Tap for sound* once.
+4. **Keep the screen on:** enabled by default in baby mode (Screen Wake Lock, Safari 16.4+). iOS still
+   dims per your Auto-Lock setting if the page is in the background.
+5. **Over a VPN** (WireGuard/Tailscale to the house): everything works the same as on the LAN, as long
+   as the hub's LAN IP is listed under *Settings → Network → Additional WebRTC hosts* and UDP 8189
+   is reachable through the tunnel.
+
+---
+
+## Settings reference
+
+**Mode** — Baby monitor or Security cameras. The home page, navigation and per-mode features change
+immediately. Recording only runs in security mode.
+
+**Cameras** — each has an id (used in URLs and the RTSP path), a name, a source, resolution, FPS,
+bitrate, optional audio device and flips.
+
+| Source | Use for | How it is captured |
+|---|---|---|
+| Raspberry Pi camera (ribbon) | hub's own ribbon camera | MediaMTX native `rpiCamera` (video only) or `rpicam-vid` piped through ffmpeg when an audio device is set |
+| USB camera (V4L2) | USB webcams | ffmpeg; hardware H.264 (`h264_v4l2m2m`) on Pi 2/3/4, libx264 elsewhere |
+| Remote node / RTSP URL | another Pi running the node role, or any RTSP camera | MediaMTX pulls it over RTSP/TCP |
+| macOS camera | development on a Mac | ffmpeg avfoundation + VideoToolbox |
+| Test pattern | verifying the install | ffmpeg synthetic source |
+
+**Baby monitor** — default camera; noise threshold (1–100, shown as the white tick on the meter);
+night-mode video brightness; start in night mode; start muted; noise alert on by default; keep screen awake;
+IR light (enable, BCM GPIO pin, active-high).
+
+**Security cameras** — record continuously; retention in days; segment length; grid columns; timestamps.
+
+**Network** — additional hosts MediaMTX advertises for WebRTC (LAN IP, VPN address, hostname).
+
+**Accounts** — add admins/viewers, change roles and passwords. Viewers can only watch.
+
+Saving regenerates `data/mediamtx.yml`; MediaMTX reloads it on its own and restarts the affected streams.
+
+---
+
+## Home Assistant
+
+The hub exposes every camera over RTSP on the LAN, so Home Assistant can show them with its built-in
+go2rtc WebRTC support and use them in automations:
+
+* **Settings → Devices & services → Add integration → Generic Camera**
+  Stream source: `rtsp://<hub-ip>:8554/<camera id>` (no username/password, LAN only).
+* Nodes can also be added directly (`rtsp://nursery-cam.local:8554/cam`).
+* Ideas: switch the IR light from HA (a smart plug or an ESPHome relay) instead of GPIO, send a push
+  notification when HA detects sound, show the camera on a wall tablet.
+
+The dedicated monitor site remains the better always-on viewer: dim night mode, audio meter and
+wake lock are not things HA's camera card does.
+
+---
+
+## IR illuminator control
+
+The baby-monitor mode has a 💡 button that drives a GPIO pin on the hub (BCM numbering, default 17).
+Wire the pin to a logic-level MOSFET (or a relay module) that switches the illuminator's 12 V (or
+5 V) supply; never power LEDs from the GPIO pin itself. Enable it under *Settings → Baby monitor → IR
+illuminator*. The app uses `pinctrl` (Raspberry Pi OS Bookworm+) with `raspi-gpio` as a fallback; the
+installer adds the service user to the `gpio` group. On a non-Pi host the toggle is simulated so the UI
+can be developed.
+
+---
+
+## Logging and troubleshooting
+
+* **Logs page** (admins): tails the web app log (`data/logs/app.N.log`, JSON lines, rotated daily /
+  10 MB, 7 kept), the MediaMTX log (`data/logs/mediamtx.log`, includes ffmpeg/rpicam output), and
+  **browser errors** posted by phones and iPads (`window.onerror` → `/api/client-log`). Each has a
+  download button.
+* `journalctl -u monitor-hub|mediamtx|caddy` holds the same output on the Pi.
+* `/healthz` returns `{ "ok": true }` for uptime checks.
+
+Common problems:
+
+| Symptom | Check |
+|---|---|
+| Camera shows *offline · retrying* | Settings → Stream status. Then the MediaMTX log: wrong `/dev/video*`, unsupported resolution/format, ALSA device busy, missing camera permission (macOS) |
+| Video but no audio | Ribbon cameras have no mic; set an audio device. `arecord -l` lists ALSA devices. Audio must be Opus; the capture script handles that |
+| Connects on LAN but not over VPN | Add the hub's LAN IP to *Additional WebRTC hosts*; make sure UDP/TCP 8189 pass through the tunnel |
+| Safari says the certificate is not trusted | Finish both halves of the iOS certificate steps (install *and* enable full trust) |
+| High CPU on the hub | Lower resolution/FPS, or use a node so the hub only forwards. Pi 5 has no hardware encoder |
+| Settings page says MediaMTX unreachable | `systemctl status mediamtx`; the config is `data/mediamtx.yml` |
+| Locked out | `npm run cli -- reset-password <user> <newpass>` on the hub |
+
+---
+
+## Security notes
+
+* Everything binds to localhost except Caddy (443/80), WebRTC media (8189) and RTSP (8554).
+* Passwords are hashed with scrypt; sessions are random 256-bit cookies (HttpOnly, SameSite=Lax,
+  Secure over HTTPS, 30-day sliding expiry, persisted so restarts keep you logged in).
+* Login is rate limited (10/min per IP). State-changing requests are checked for same-origin
+  (`Sec-Fetch-Site` / `Origin`). Pages ship a Content-Security-Policy, no inline scripts.
+* RTSP on 8554 is intentionally open to the LAN without a password so Home Assistant can use it.
+  Remove the second `authInternalUsers` entry in `src/mediamtx/config.ts` if you do not want that.
+* Do not port-forward the hub to the internet. Use a VPN (WireGuard, Tailscale) for remote viewing.
+* `.env` holds the session secret and is git-ignored; `data/` is git-ignored.
+
+---
+
+## Project layout
+
+```
+src/                 hub web app (TypeScript, Fastify)
+  server.ts          entry point: writes mediamtx.yml, starts the server
+  app.ts             Fastify setup, security headers, error handling
+  settings.ts        settings schema (zod) + persistence
+  users.ts sessions.ts auth.ts   accounts, sessions, auth plugin (CSRF, roles)
+  mediamtx/config.ts generates data/mediamtx.yml from settings
+  mediamtx/api.ts    MediaMTX control API + playback client
+  routes/            pages, login/setup, API, WHEP proxy
+  views/             HTML templates
+  light.ts           IR illuminator GPIO control
+public/              CSS, browser JS (WHEP client, player, grid, settings, logs), PWA manifest, icons
+deploy/
+  install.sh         Raspberry Pi installer (hub or node)
+  update.sh          git pull + rebuild + restart
+  detect.sh          board / arch detection
+  stream-camera.sh   camera capture → RTSP publish (shared by hub, nodes and dev)
+  gen-node-config.sh MediaMTX config for camera nodes
+  systemd/ caddy/    service and reverse-proxy templates
+scripts/dev.sh       local development runner (hub + MediaMTX)
+tests/               vitest unit tests
+```
+
+---
+
+## Updating a Pi
+
+```bash
+cd ~/baby-monitor && ./deploy/update.sh
+```
+
+Pulls from GitHub, rebuilds, restarts services; settings and users in `data/` are untouched. If
+`deploy/versions.env` pins a new MediaMTX version, it tells you to re-run the installer.
+
+---
+
+## Roadmap / ideas
+
+* Motion or sound detection on the hub with push notifications (via Home Assistant or ntfy)
+* Two-way audio (talk to the baby) through WHIP publish from the phone
+* Temperature/humidity sensor on the nursery node
+* Real certificates through a DNS challenge for zero-touch iOS setup
