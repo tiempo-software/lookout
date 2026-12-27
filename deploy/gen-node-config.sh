@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Generates /etc/baby-monitor/mediamtx.yml for a camera NODE (a Pi that only streams a camera over RTSP
-# for the hub to pull). Reads /etc/baby-monitor/node.env (written by install.sh) or environment variables:
+# Generates /etc/lookout/mediamtx.yml for a camera NODE (a Pi that only streams a camera over RTSP
+# for the hub to pull). Reads /etc/lookout/node.env (written by install.sh) or environment variables:
 #   CAMERA_TYPE=pi|usb   CAMERA_NAME=cam   DEVICE=/dev/video0   AUDIO=plughw:1,0 (optional)
 #   WIDTH=1280 HEIGHT=720 FPS=25 BITRATE=2000 INPUT_FORMAT=mjpeg HFLIP=0 VFLIP=0
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-ENV_FILE=${ENV_FILE:-/etc/baby-monitor/node.env}
-OUT=${OUT:-/etc/baby-monitor/mediamtx.yml}
-LOG_FILE=${LOG_FILE:-/var/log/baby-monitor/mediamtx.log}
+ENV_FILE=${ENV_FILE:-/etc/lookout/node.env}
+OUT=${OUT:-/etc/lookout/mediamtx.yml}
+LOG_FILE=${LOG_FILE:-/var/log/lookout/mediamtx.log}
 [[ -r "$ENV_FILE" ]] && { set -a; . "$ENV_FILE"; set +a; }
 
 CAMERA_TYPE=${CAMERA_TYPE:-pi}; CAMERA_NAME=${CAMERA_NAME:-cam}; DEVICE=${DEVICE:-/dev/video0}; AUDIO=${AUDIO:-}

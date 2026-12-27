@@ -1,4 +1,4 @@
-# Caddy reverse proxy for the baby monitor hub.
+# Caddy reverse proxy for the Lookout hub.
 # - HTTPS on the LAN with Caddy's own local certificate authority (tls internal).
 # - Plain HTTP only serves /ca.crt (so phones can fetch the root certificate) and redirects everything else.
 # Installed to /etc/caddy/Caddyfile by deploy/install.sh. __HOSTS__ is replaced with the hostnames / IPs.
@@ -15,7 +15,7 @@ __HTTP_HOSTS__ {
 		root * /var/lib/caddy/.local/share/caddy/pki/authorities/local
 		rewrite * /root.crt
 		header Content-Type application/x-x509-ca-cert
-		header Content-Disposition "attachment; filename=baby-monitor-ca.crt"
+		header Content-Disposition "attachment; filename=lookout-ca.crt"
 		file_server
 	}
 	handle {

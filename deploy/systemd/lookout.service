@@ -1,5 +1,5 @@
 [Unit]
-Description=Baby monitor hub (web app)
+Description=Lookout hub (web app)
 After=network-online.target
 Wants=network-online.target
 

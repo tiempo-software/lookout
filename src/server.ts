@@ -20,7 +20,7 @@ async function main() {
   await app.listen({ port: config.port, host: config.host });
   logger.info(
     { port: config.port, host: config.host, mode: settings.mode, cameras: settings.cameras.length, platform: platform().model, dataDir: config.dataDir },
-    'baby-monitor hub started',
+    'lookout hub started',
   );
 
   const shutdown = async (signal: string) => {

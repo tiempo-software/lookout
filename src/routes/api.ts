@@ -47,7 +47,7 @@ export default async function apiRoutes(app: FastifyInstance) {
   // Caddy's local root certificate, for installing on iPhones/iPads. Public information, no auth needed.
   app.get('/ca.crt', async (_req, reply) => {
     if (!config.caddyRootCert || !fs.existsSync(config.caddyRootCert)) return reply.code(404).send('No local CA configured');
-    reply.header('content-disposition', 'attachment; filename="baby-monitor-ca.crt"');
+    reply.header('content-disposition', 'attachment; filename="lookout-ca.crt"');
     return reply.type('application/x-x509-ca-cert').send(fs.readFileSync(config.caddyRootCert));
   });
 

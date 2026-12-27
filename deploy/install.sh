@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-shot installer for Raspberry Pi OS (Bookworm or newer). Run from the cloned repository:
+# Lookout: one-shot installer for Raspberry Pi OS (Bookworm or newer). Run from the cloned repository:
 #
 #   sudo ./deploy/install.sh --role hub                       # web app + MediaMTX + Caddy on this Pi
 #   sudo ./deploy/install.sh --role node --camera pi          # camera node: ribbon camera, RTSP out
@@ -45,7 +45,7 @@ done
 [[ "$ROLE" == hub || "$ROLE" == node ]] || { echo "--role hub|node is required"; exit 2; }
 [[ "$MTX_ARCH" != unknown ]] || { echo "unsupported platform $OS/$ARCH"; exit 1; }
 
-echo "== baby-monitor installer =="
+echo "== Lookout installer =="
 echo "   model: ${MODEL:-$OS $ARCH}   role: $ROLE   user: $RUN_USER   repo: $REPO"
 [[ "$CLASS" == node-only && "$ROLE" == hub ]] && echo "!! This board ($MODEL) is too small for the hub role. It will work for testing, but use a Pi 3 or better as the hub."
 
@@ -89,9 +89,9 @@ install_unit() { # name, template, sed-expressions...
 # ================================================================ NODE ROLE
 if [[ "$ROLE" == node ]]; then
   step "writing node configuration"
-  mkdir -p /etc/baby-monitor /var/log/baby-monitor
-  chown "$RUN_USER" /var/log/baby-monitor
-  cat > /etc/baby-monitor/node.env <<ENV
+  mkdir -p /etc/lookout /var/log/lookout
+  chown "$RUN_USER" /var/log/lookout
+  cat > /etc/lookout/node.env <<ENV
 CAMERA_TYPE=$CAMERA
 CAMERA_NAME=$NAME
 DEVICE=$DEVICE
@@ -105,17 +105,17 @@ HFLIP=0
 VFLIP=0
 ENV
   "$REPO/deploy/gen-node-config.sh"
-  install_unit mediamtx.service "$REPO/deploy/systemd/mediamtx.service" \
-    -e "s|__USER__|$RUN_USER|g" -e "s|__WORKDIR__|/etc/baby-monitor|g" \
-    -e "s|__CONFIG__|/etc/baby-monitor/mediamtx.yml|g" -e "s|__AFTER__||g"
+  install_unit lookout-mediamtx.service "$REPO/deploy/systemd/lookout-mediamtx.service" \
+    -e "s|__USER__|$RUN_USER|g" -e "s|__WORKDIR__|/etc/lookout|g" \
+    -e "s|__CONFIG__|/etc/lookout/mediamtx.yml|g" -e "s|__AFTER__||g"
   systemctl daemon-reload
-  systemctl enable --now mediamtx.service
-  systemctl restart mediamtx.service
+  systemctl enable --now lookout-mediamtx.service
+  systemctl restart lookout-mediamtx.service
   echo
   echo "== node ready =="
   echo "   stream:  rtsp://$HOSTNAME_NOW.local:8554/$NAME   (also rtsp://$(hostname -I | awk '{print $1}'):8554/$NAME)"
-  echo "   edit:    /etc/baby-monitor/node.env  then  sudo $REPO/deploy/gen-node-config.sh && sudo systemctl restart mediamtx"
-  echo "   logs:    journalctl -u mediamtx -f    or  /var/log/baby-monitor/mediamtx.log"
+  echo "   edit:    /etc/lookout/node.env  then  sudo $REPO/deploy/gen-node-config.sh && sudo systemctl restart lookout-mediamtx"
+  echo "   logs:    journalctl -u lookout-mediamtx -f    or  /var/log/lookout/mediamtx.log"
   echo "   Add it on the hub: Settings -> Cameras -> Source 'Remote node / RTSP URL'."
   exit 0
 fi
@@ -157,20 +157,20 @@ fi
 sudo -u "$RUN_USER" mkdir -p "$REPO/data/logs" "$REPO/data/recordings"
 
 step "allowing the hub to restart MediaMTX without a password"
-echo "$RUN_USER ALL=(root) NOPASSWD: /bin/systemctl restart mediamtx, /usr/bin/systemctl restart mediamtx" > /etc/sudoers.d/baby-monitor
-chmod 440 /etc/sudoers.d/baby-monitor
+echo "$RUN_USER ALL=(root) NOPASSWD: /bin/systemctl restart lookout-mediamtx, /usr/bin/systemctl restart lookout-mediamtx" > /etc/sudoers.d/lookout
+chmod 440 /etc/sudoers.d/lookout
 
 step "installing systemd services"
-install_unit monitor-hub.service "$REPO/deploy/systemd/monitor-hub.service" \
+install_unit lookout.service "$REPO/deploy/systemd/lookout.service" \
   -e "s|__USER__|$RUN_USER|g" -e "s|__REPO__|$REPO|g" -e "s|__NODE__|$NODE_BIN|g"
-install_unit mediamtx.service "$REPO/deploy/systemd/mediamtx.service" \
+install_unit lookout-mediamtx.service "$REPO/deploy/systemd/lookout-mediamtx.service" \
   -e "s|__USER__|$RUN_USER|g" -e "s|__WORKDIR__|$REPO/data|g" \
-  -e "s|__CONFIG__|$REPO/data/mediamtx.yml|g" -e "s|__AFTER__|monitor-hub.service|g"
+  -e "s|__CONFIG__|$REPO/data/mediamtx.yml|g" -e "s|__AFTER__|lookout.service|g"
 systemctl daemon-reload
-systemctl enable --now monitor-hub.service mediamtx.service
-systemctl restart monitor-hub.service
+systemctl enable --now lookout.service lookout-mediamtx.service
+systemctl restart lookout.service
 sleep 2
-systemctl restart mediamtx.service
+systemctl restart lookout-mediamtx.service
 
 # ---------------------------------------------------------------- caddy
 LAN_IP=$(hostname -I | awk '{print $1}')
@@ -204,5 +204,5 @@ else
   echo "   open:        http://$LAN_IP:3000/"
 fi
 echo "   first visit creates the admin account."
-echo "   logs:        journalctl -u monitor-hub -f | -u mediamtx -f | -u caddy -f ; or the Logs page."
+echo "   logs:        journalctl -u lookout -f | -u lookout-mediamtx -f | -u caddy -f ; or the Logs page."
 echo "   update:      $REPO/deploy/update.sh"

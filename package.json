@@ -1,7 +1,7 @@
 {
-  "name": "baby-monitor",
+  "name": "lookout",
   "version": "0.1.0",
-  "description": "Self-hosted LAN baby monitor / security camera hub for Raspberry Pi (WebRTC via MediaMTX)",
+  "description": "Lookout: self-hosted LAN baby monitor and security camera hub for Raspberry Pi (WebRTC via MediaMTX)",
   "private": true,
   "type": "module",
   "engines": {

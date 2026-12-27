@@ -1,5 +1,5 @@
 [Unit]
-Description=MediaMTX (camera streaming server) for baby monitor
+Description=MediaMTX (camera streaming server) for Lookout
 After=network-online.target __AFTER__
 Wants=network-online.target
 

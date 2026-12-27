@@ -1,4 +1,6 @@
-# Baby Monitor / Security Camera Hub for Raspberry Pi
+# Lookout
+
+Self-hosted baby monitor and security camera hub for Raspberry Pi.
 
 A self-hosted camera system that runs entirely on your LAN. One Raspberry Pi (the **hub**) serves a
 password-protected website with sub-second video and audio; other Pis (optional **nodes**) can each
@@ -83,7 +85,7 @@ only the signaling goes through the web app.
 Prerequisites: Node.js 20+, `ffmpeg` (`brew install ffmpeg`), `curl`.
 
 ```bash
-git clone <this repo> && cd baby-monitor
+git clone https://github.com/tiempo-software/lookout.git && cd lookout
 npm install
 npm run dev:all        # downloads MediaMTX into .cache/, starts hub + MediaMTX
 ```
@@ -122,13 +124,13 @@ Runtime state lives in `data/` (git-ignored): `settings.json`, `users.json`, `se
 
    ```bash
    sudo apt update && sudo apt install -y git
-   git clone https://github.com/<you>/baby-monitor.git
-   cd baby-monitor
+   git clone https://github.com/tiempo-software/lookout.git
+   cd lookout
    sudo ./deploy/install.sh --role hub            # add --hostname babymonitor to set the name
    ```
 
    The installer detects the board, installs ffmpeg/rpicam-apps/Node.js/MediaMTX/Caddy, builds the app,
-   writes `.env` with a random session secret, creates systemd services (`monitor-hub`, `mediamtx`,
+   writes `.env` with a random session secret, creates systemd services (`lookout`, `lookout-mediamtx`,
    `caddy`) and prints the URL.
 3. Open `https://babymonitor.local/` (or the IP it printed). The first visit creates the admin account.
 4. **Settings → Cameras → Add camera**, choose *Raspberry Pi camera (ribbon)* or *USB camera*, fill in
@@ -151,10 +153,10 @@ Services and ports on the hub:
 Useful commands:
 
 ```bash
-journalctl -u monitor-hub -f      # web app
-journalctl -u mediamtx -f         # streaming server + ffmpeg/rpicam output
+journalctl -u lookout -f      # web app
+journalctl -u lookout-mediamtx -f         # streaming server + ffmpeg/rpicam output
 journalctl -u caddy -f
-sudo systemctl restart mediamtx   # also available as a button on the Settings page
+sudo systemctl restart lookout-mediamtx   # also available as a button on the Settings page
 ./deploy/update.sh                # pull from GitHub, rebuild, restart
 ```
 
@@ -170,7 +172,7 @@ app at `http://<ip>:3000`. Safari on iOS will refuse the wake lock and home-scre
 On each additional Pi (a Zero W is ideal):
 
 ```bash
-git clone https://github.com/<you>/baby-monitor.git && cd baby-monitor
+git clone https://github.com/tiempo-software/lookout.git && cd lookout
 sudo ./deploy/install.sh --role node --camera pi --hostname nursery-cam
 # or: --camera usb --device /dev/video0 --audio plughw:1,0 --name porch
 # optional: --width 1280 --height 720 --fps 25 --bitrate 2000
@@ -178,7 +180,7 @@ sudo ./deploy/install.sh --role node --camera pi --hostname nursery-cam
 
 The node runs only MediaMTX and publishes `rtsp://nursery-cam.local:8554/cam`. On the hub add a camera
 with source **Remote node / RTSP URL** and that address. Settings for a node are in
-`/etc/baby-monitor/node.env`; after editing run `sudo ./deploy/gen-node-config.sh && sudo systemctl restart mediamtx`.
+`/etc/lookout/node.env`; after editing run `sudo ./deploy/gen-node-config.sh && sudo systemctl restart lookout-mediamtx`.
 
 Nodes pull about 2 Mbit/s per camera over Wi-Fi at the default settings; the hub does not re-encode.
 
@@ -250,7 +252,7 @@ wake lock are not things HA's camera card does.
 
 ## IR illuminator control
 
-The baby-monitor mode has a 💡 button that drives a GPIO pin on the hub (BCM numbering, default 17).
+Baby monitor mode has a 💡 button that drives a GPIO pin on the hub (BCM numbering, default 17).
 Wire the pin to a logic-level MOSFET (or a relay module) that switches the illuminator's 12 V (or
 5 V) supply; never power LEDs from the GPIO pin itself. Enable it under *Settings → Baby monitor → IR
 illuminator*. The app uses `pinctrl` (Raspberry Pi OS Bookworm+) with `raspi-gpio` as a fallback; the
@@ -265,7 +267,7 @@ can be developed.
   10 MB, 7 kept), the MediaMTX log (`data/logs/mediamtx.log`, includes ffmpeg/rpicam output), and
   **browser errors** posted by phones and iPads (`window.onerror` → `/api/client-log`). Each has a
   download button.
-* `journalctl -u monitor-hub|mediamtx|caddy` holds the same output on the Pi.
+* `journalctl -u lookout|mediamtx|caddy` holds the same output on the Pi.
 * `/healthz` returns `{ "ok": true }` for uptime checks.
 
 Common problems:
@@ -277,7 +279,7 @@ Common problems:
 | Connects on LAN but not over VPN | Add the hub's LAN IP to *Additional WebRTC hosts*; make sure UDP/TCP 8189 pass through the tunnel |
 | Safari says the certificate is not trusted | Finish both halves of the iOS certificate steps (install *and* enable full trust) |
 | High CPU on the hub | Lower resolution/FPS, or use a node so the hub only forwards. Pi 5 has no hardware encoder |
-| Settings page says MediaMTX unreachable | `systemctl status mediamtx`; the config is `data/mediamtx.yml` |
+| Settings page says MediaMTX unreachable | `systemctl status lookout-mediamtx`; the config is `data/mediamtx.yml` |
 | Locked out | `npm run cli -- reset-password <user> <newpass>` on the hub |
 
 ---
@@ -326,7 +328,7 @@ tests/               vitest unit tests
 ## Updating a Pi
 
 ```bash
-cd ~/baby-monitor && ./deploy/update.sh
+cd ~/lookout && ./deploy/update.sh
 ```
 
 Pulls from GitHub, rebuilds, restarts services; settings and users in `data/` are untouched. If

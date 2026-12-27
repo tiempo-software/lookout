@@ -32,7 +32,7 @@ export type Camera = z.infer<typeof CameraSchema>;
 
 export const SettingsSchema = z.object({
   mode: z.enum(['baby', 'security']).default('baby'),
-  siteName: z.string().trim().min(1).max(64).default('Nursery'),
+  siteName: z.string().trim().min(1).max(64).default('Lookout'),
   cameras: z.array(CameraSchema).max(16).default([]),
   baby: z
     .object({

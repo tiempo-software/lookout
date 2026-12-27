@@ -12,7 +12,7 @@ git pull --ff-only
 AFTER=$(git rev-parse HEAD)
 [[ "$BEFORE" != "$AFTER" ]] && git --no-pager log --oneline "$BEFORE..$AFTER" | sed 's/^/    /'
 
-ROLE=node; [[ -f /etc/systemd/system/monitor-hub.service ]] && ROLE=hub
+ROLE=node; [[ -f /etc/systemd/system/lookout.service ]] && ROLE=hub
 echo "--> role: $ROLE"
 
 if ! /usr/local/bin/mediamtx --version 2>/dev/null | grep -q "$MEDIAMTX_VERSION"; then
@@ -24,14 +24,14 @@ if [[ $ROLE == hub ]]; then
   npm ci --no-audit --no-fund
   npm run build
   echo "--> restarting hub"
-  sudo systemctl restart monitor-hub.service
+  sudo systemctl restart lookout.service
   sleep 2
-  sudo systemctl restart mediamtx.service
-  sudo systemctl --no-pager --lines=0 status monitor-hub.service mediamtx.service | grep -E 'Active|●' || true
+  sudo systemctl restart lookout-mediamtx.service
+  sudo systemctl --no-pager --lines=0 status lookout.service lookout-mediamtx.service | grep -E 'Active|●' || true
 else
   echo "--> regenerating node config"
   sudo "$REPO/deploy/gen-node-config.sh"
-  sudo systemctl restart mediamtx.service
-  sudo systemctl --no-pager --lines=0 status mediamtx.service | grep -E 'Active|●' || true
+  sudo systemctl restart lookout-mediamtx.service
+  sudo systemctl --no-pager --lines=0 status lookout-mediamtx.service | grep -E 'Active|●' || true
 fi
 echo "done."

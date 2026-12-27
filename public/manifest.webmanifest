@@ -1,6 +1,6 @@
 {
-  "name": "Baby Monitor",
-  "short_name": "Monitor",
+  "name": "Lookout",
+  "short_name": "Lookout",
   "start_url": "/",
   "display": "standalone",
   "orientation": "any",
