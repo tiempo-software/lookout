@@ -51,9 +51,9 @@ export const SettingsSchema = z.object({
           gpioPin: z.number().int().min(0).max(27).default(17),
           activeHigh: z.boolean().default(true),
         })
-        .default({}),
+        .prefault({}),
     })
-    .default({}),
+    .prefault({}),
   security: z
     .object({
       record: z.boolean().default(false),
@@ -62,13 +62,21 @@ export const SettingsSchema = z.object({
       gridColumns: z.number().int().min(1).max(4).default(2),
       showTimestamps: z.boolean().default(true),
     })
-    .default({}),
+    .prefault({}),
   network: z
     .object({
       /** Extra IPs/hostnames MediaMTX advertises as ICE candidates (VPN / LAN addresses). */
       webrtcAdditionalHosts: z.array(z.string().trim().min(1).max(253)).max(10).default([]),
+      /** Let other LAN devices (Home Assistant, VLC) read the RTSP streams. Off by default. */
+      rtsp: z
+        .object({
+          lanAccess: z.boolean().default(false),
+          username: z.string().trim().max(64).default(''),
+          password: z.string().max(128).default(''),
+        })
+        .prefault({}),
     })
-    .default({}),
+    .prefault({}),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
@@ -117,13 +125,19 @@ export function saveSettings(input: unknown): Settings {
     if (c.source === 'usb' && !c.device) throw new Error(`camera "${c.id}": usb cameras need a device (e.g. /dev/video0)`);
     if (c.source === 'mac' && !c.device) c.device = '0';
   }
+  if (parsed.network.rtsp.lanAccess) {
+    if (!/^[A-Za-z0-9._-]{2,64}$/.test(parsed.network.rtsp.username)) throw new Error('network.rtsp.username: 2-64 letters, digits, . _ or -');
+    if (parsed.network.rtsp.password.length < 8) throw new Error('network.rtsp.password: at least 8 characters');
+  }
   if (parsed.baby.defaultCamera && !ids.has(parsed.baby.defaultCamera)) parsed.baby.defaultCamera = '';
   if (!parsed.baby.defaultCamera && parsed.cameras.length) parsed.baby.defaultCamera = parsed.cameras[0].id;
 
   fs.mkdirSync(config.dataDir, { recursive: true });
   const tmp = config.settingsFile + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(parsed, null, 2) + '\n');
+  // 0600: may hold RTSP credentials
+  fs.writeFileSync(tmp, JSON.stringify(parsed, null, 2) + '\n', { mode: 0o600 });
   fs.renameSync(tmp, config.settingsFile);
+  fs.chmodSync(config.settingsFile, 0o600);
   current = parsed;
   for (const l of listeners) l(parsed);
   return parsed;

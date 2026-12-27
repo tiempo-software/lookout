@@ -55,4 +55,21 @@ describe('mediamtx config generation', () => {
     // must serialize to valid YAML
     expect(() => YAML.parse(YAML.stringify(sec))).not.toThrow();
   });
+
+  it('exposes RTSP to the LAN only when enabled, and then only with credentials', () => {
+    const off = generateMediamtxConfig(SettingsSchema.parse({ cameras: [usb] }), opts) as any;
+    expect(off.authInternalUsers).toHaveLength(1);
+    expect(off.authInternalUsers[0].ips).toEqual(['127.0.0.1', '::1']);
+
+    const on = generateMediamtxConfig(
+      SettingsSchema.parse({ cameras: [usb], network: { rtsp: { lanAccess: true, username: 'ha', password: 'longenough' } } }),
+      opts,
+    ) as any;
+    expect(on.authInternalUsers).toHaveLength(2);
+    expect(on.authInternalUsers[1]).toMatchObject({ user: 'ha', pass: 'longenough', ips: [], permissions: [{ action: 'read' }] });
+
+    // enabled but no credentials: generator must not open it up
+    const half = generateMediamtxConfig(SettingsSchema.parse({ cameras: [usb], network: { rtsp: { lanAccess: true } } }), opts) as any;
+    expect(half.authInternalUsers).toHaveLength(1);
+  });
 });

@@ -266,6 +266,13 @@ ${jsonScript('settings-data', { settings: s, platform: extra.platform, users: ex
     <h2>Network</h2>
     <label>Additional WebRTC hosts (one per line). Add this hub's LAN IP and, if you use a VPN, the address phones reach it on.
       <textarea name="network.webrtcAdditionalHosts" rows="3">${esc(s.network.webrtcAdditionalHosts.join('\n'))}</textarea></label>
+    <h3>RTSP for Home Assistant / VLC</h3>
+    <p class="muted">Off by default. When on, other devices on the LAN can read every camera at <code>rtsp://USER:PASSWORD@hub:8554/&lt;camera id&gt;</code>.</p>
+    <div class="grid2">
+      <label class="inline-check"><input type="checkbox" name="network.rtsp.lanAccess" ${chk(s.network.rtsp.lanAccess)}> Allow RTSP access from the LAN</label>
+      <label>RTSP username <input name="network.rtsp.username" value="${esc(s.network.rtsp.username)}" autocomplete="off"></label>
+      <label>RTSP password (8+) <input name="network.rtsp.password" type="password" value="${esc(s.network.rtsp.password)}" autocomplete="new-password"></label>
+    </div>
     <p class="muted">Host: ${esc(extra.platform.model)} · ${esc(extra.platform.arch)} · hardware H.264: ${extra.platform.hasHwH264 ? 'yes' : 'no'}</p>
   </section>
 </form>

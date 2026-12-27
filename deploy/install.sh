@@ -71,15 +71,8 @@ getent group gpio >/dev/null && usermod -aG gpio "$RUN_USER" || true
 getent group render >/dev/null && usermod -aG render "$RUN_USER" || true
 
 # ---------------------------------------------------------------- mediamtx
-step "installing MediaMTX $MEDIAMTX_VERSION ($MTX_ARCH)"
-if ! /usr/local/bin/mediamtx --version 2>/dev/null | grep -q "$MEDIAMTX_VERSION"; then
-  TMP=$(mktemp -d)
-  curl -fsSL "https://github.com/bluenviron/mediamtx/releases/download/${MEDIAMTX_VERSION}/mediamtx_${MEDIAMTX_VERSION}_${MTX_ARCH}.tar.gz" -o "$TMP/mtx.tgz"
-  tar -xzf "$TMP/mtx.tgz" -C "$TMP"
-  install -m 755 "$TMP/mediamtx" /usr/local/bin/mediamtx
-  rm -rf "$TMP"
-fi
-/usr/local/bin/mediamtx --version
+step "installing MediaMTX $MEDIAMTX_VERSION ($MTX_ARCH, checksum verified)"
+"$REPO/deploy/fetch-mediamtx.sh" /usr/local/bin/mediamtx
 
 install_unit() { # name, template, sed-expressions...
   local name=$1 tpl=$2; shift 2
@@ -129,15 +122,22 @@ if command -v node >/dev/null; then
 fi
 if [[ $need_node == 1 ]]; then
   if [[ "$NODE_ARCH" == arm64 || "$NODE_ARCH" == x64 ]]; then
-    curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash -
-    apt-get install -y -qq nodejs
+    # NodeSource apt repository, set up by hand (signed-by keyring) instead of piping their script to bash.
+    apt-get install -y -qq gnupg
+    curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/nodesource.gpg
+    echo "deb [signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${NODE_MAJOR}.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
+    apt-get update -qq && apt-get install -y -qq nodejs
   else
-    # armv7l (Pi 2, 32-bit OS): official tarball
-    NV=$(curl -fsSL "https://nodejs.org/dist/latest-v${NODE_MAJOR}.x/" | grep -o "node-v${NODE_MAJOR}\.[0-9]*\.[0-9]*-linux-${NODE_ARCH}\.tar\.xz" | head -1)
+    # armv7l (Pi 2, 32-bit OS): official tarball, verified against nodejs.org's SHASUMS256.txt
+    DIST="https://nodejs.org/dist/latest-v${NODE_MAJOR}.x"
+    TMP=$(mktemp -d)
+    curl -fsSL "$DIST/SHASUMS256.txt" -o "$TMP/SHASUMS256.txt"
+    NV=$(grep -o "node-v${NODE_MAJOR}\.[0-9]*\.[0-9]*-linux-${NODE_ARCH}\.tar\.xz" "$TMP/SHASUMS256.txt" | head -1)
     [[ -n "$NV" ]] || { echo "no Node $NODE_MAJOR build for $NODE_ARCH; install Node >= 20 manually and re-run"; exit 1; }
-    curl -fsSL "https://nodejs.org/dist/latest-v${NODE_MAJOR}.x/$NV" -o /tmp/node.tar.xz
-    tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1
-    rm -f /tmp/node.tar.xz
+    curl -fsSL "$DIST/$NV" -o "$TMP/$NV"
+    (cd "$TMP" && grep " $NV\$" SHASUMS256.txt | sha256sum -c -) || { echo "Node.js checksum mismatch"; exit 1; }
+    tar -xJf "$TMP/$NV" -C /usr/local --strip-components=1
+    rm -rf "$TMP"
   fi
 fi
 NODE_BIN=$(command -v node)
@@ -187,9 +187,17 @@ if [[ $WITH_CADDY == 1 ]]; then
   sed -e "s|__HOSTS__|$HOSTS|" -e "s|__HTTP_HOSTS__|$HTTP_HOSTS|" "$REPO/deploy/caddy/Caddyfile.template" > /etc/caddy/Caddyfile
   systemctl enable --now caddy
   systemctl reload caddy || systemctl restart caddy
-  # let the hub serve the CA certificate too
-  chmod o+rx /var/lib/caddy /var/lib/caddy/.local /var/lib/caddy/.local/share /var/lib/caddy/.local/share/caddy /var/lib/caddy/.local/share/caddy/pki /var/lib/caddy/.local/share/caddy/pki/authorities /var/lib/caddy/.local/share/caddy/pki/authorities/local 2>/dev/null || true
-  chmod o+r /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt 2>/dev/null || true
+  # Publish only the CA *certificate* (never the key directory) where the hub can serve it at /ca.crt.
+  CADDY_ROOT=/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
+  for _ in $(seq 20); do [[ -f "$CADDY_ROOT" ]] && break; sleep 1; done
+  mkdir -p /etc/lookout
+  if [[ -f "$CADDY_ROOT" ]]; then
+    install -m 644 "$CADDY_ROOT" /etc/lookout/ca.crt
+    grep -q '^CADDY_ROOT_CERT=' "$REPO/.env" && sed -i 's|^CADDY_ROOT_CERT=.*|CADDY_ROOT_CERT=/etc/lookout/ca.crt|' "$REPO/.env" || echo 'CADDY_ROOT_CERT=/etc/lookout/ca.crt' >> "$REPO/.env"
+    systemctl restart lookout.service
+  else
+    echo "!! Caddy has not created its root certificate yet; re-run the installer later to publish /ca.crt"
+  fi
 else
   echo "!! --no-caddy: exposing the app on plain HTTP. Set HOST=0.0.0.0 in .env to reach it from other devices."
 fi

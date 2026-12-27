@@ -10,6 +10,7 @@
   const isMac = data.platform.os === 'darwin';
   const CAMERA_DEFAULTS = { id: '', name: '', enabled: true, source: data.platform.isRaspberryPi ? 'pi' : isMac ? 'mac' : 'usb', device: isMac ? '0' : '/dev/video0', audioDevice: isMac ? '1' : '', inputFormat: 'mjpeg', width: 1280, height: 720, fps: 25, bitrateKbps: 2000, rtspUrl: '', hflip: false, vflip: false };
 
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function note(text, bad) { saveStatus.textContent = text; saveStatus.className = bad ? 'error' : 'muted'; }
 
   function renderCameras() {
@@ -45,7 +46,7 @@
   }
   function refreshDefaultCamera() {
     const cur = settings.baby.defaultCamera;
-    defaultCamera.innerHTML = settings.cameras.map((c) => '<option value="' + c.id + '"' + (c.id === cur ? ' selected' : '') + '>' + (c.name || c.id) + '</option>').join('');
+    defaultCamera.innerHTML = settings.cameras.map((c) => '<option value="' + esc(c.id) + '"' + (c.id === cur ? ' selected' : '') + '>' + esc(c.name || c.id) + '</option>').join('');
   }
   document.getElementById('addCamera').addEventListener('click', () => {
     const n = settings.cameras.length + 1;
@@ -73,6 +74,7 @@
     out.security.gridColumns = Number(fd.get('security.gridColumns'));
     out.security.showTimestamps = fd.has('security.showTimestamps');
     out.network.webrtcAdditionalHosts = String(fd.get('network.webrtcAdditionalHosts') || '').split('\n').map((s) => s.trim()).filter(Boolean);
+    out.network.rtsp = { lanAccess: fd.has('network.rtsp.lanAccess'), username: fd.get('network.rtsp.username') || '', password: fd.get('network.rtsp.password') || '' };
     return out;
   }
 
@@ -107,7 +109,6 @@
       });
     } catch (err) { statusTable.textContent = 'Status unavailable: ' + err.message; }
   }
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   setInterval(() => { if (document.visibilityState === 'visible') refreshStatus(); }, 5000);
 
   const restartBtn = document.getElementById('restartMtx');

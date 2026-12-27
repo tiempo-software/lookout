@@ -15,7 +15,7 @@ Two modes, switched from the Settings page:
 | **Security cameras** | Grid of all cameras with live timestamps, click-through single view, continuous recording with retention, recordings browser |
 
 Both modes share: login with admin/viewer roles, a Settings page, a Logs page (web app, MediaMTX, and
-errors reported by phones' browsers), and an RTSP output that Home Assistant can consume.
+errors reported by phones' browsers), and an optional password-protected RTSP output for Home Assistant.
 
 ---
 
@@ -33,7 +33,7 @@ errors reported by phones' browsers), and an RTSP output that Home Assistant can
  │ HUB (Raspberry Pi 3 or better)                            │
  │                                                           │
  │  MediaMTX ── local cameras (ribbon / USB) ── pulls nodes  │
- │     │  WebRTC (localhost only)   RTSP :8554 (LAN) ──────────▶ Home Assistant / VLC
+ │     │  WebRTC (localhost only)   RTSP :8554 (LAN, opt-in, user+pass) ──▶ Home Assistant / VLC
  │     ▼                                                     │
  │  Hub web app (Node.js) ── login, settings, logs, WHEP proxy
  │     ▼                                                     │
@@ -146,7 +146,7 @@ Services and ports on the hub:
 |---|---|---|
 | 443 / 80 | Caddy (HTTPS site, `/ca.crt` on HTTP) | LAN |
 | 8189 UDP+TCP | WebRTC media (ICE) | LAN |
-| 8554 | RTSP output for Home Assistant / VLC | LAN |
+| 8554 | RTSP output for Home Assistant / VLC (needs the RTSP username/password from Settings; off by default) | LAN |
 | 3000 | hub web app | localhost |
 | 8889, 9996, 9997 | MediaMTX WebRTC, playback, control API | localhost |
 
@@ -193,7 +193,7 @@ Nodes pull about 2 Mbit/s per camera over Wi-Fi at the default settings; the hub
    Management*. Finally enable it under *Settings → General → About → Certificate Trust Settings*.
    After this `https://babymonitor.local` loads with no warnings.
    *Alternative:* if you own a domain, point a name at the hub's private IP and use a real certificate
-   (Caddy DNS challenge); then nothing needs installing. Ask if you want this wired up.
+   (Caddy DNS challenge); then nothing needs installing.
 2. Open the site, log in, tap the share button → **Add to Home Screen**. It then opens full screen like an app.
 3. **Sound:** iOS never auto-plays audio. The player starts muted; tap *Tap for sound* once.
 4. **Keep the screen on:** enabled by default in baby mode (Screen Wake Lock, Safari 16.4+). iOS still
@@ -226,7 +226,8 @@ IR light (enable, BCM GPIO pin, active-high).
 
 **Security cameras** — record continuously; retention in days; segment length; grid columns; timestamps.
 
-**Network** — additional hosts MediaMTX advertises for WebRTC (LAN IP, VPN address, hostname).
+**Network** — additional hosts MediaMTX advertises for WebRTC (LAN IP, VPN address, hostname); RTSP
+access from the LAN (off by default) with the username and password other devices must present.
 
 **Accounts** — add admins/viewers, change roles and passwords. Viewers can only watch.
 
@@ -236,11 +237,12 @@ Saving regenerates `data/mediamtx.yml`; MediaMTX reloads it on its own and resta
 
 ## Home Assistant
 
-The hub exposes every camera over RTSP on the LAN, so Home Assistant can show them with its built-in
+The hub can expose every camera over RTSP on the LAN, so Home Assistant can show them with its built-in
 go2rtc WebRTC support and use them in automations:
 
-* **Settings → Devices & services → Add integration → Generic Camera**
-  Stream source: `rtsp://<hub-ip>:8554/<camera id>` (no username/password, LAN only).
+* On the hub: **Settings → Network → Allow RTSP access from the LAN**, set a username and password.
+* In HA: **Settings → Devices & services → Add integration → Generic Camera**
+  Stream source: `rtsp://USER:PASSWORD@<hub-ip>:8554/<camera id>`.
 * Nodes can also be added directly (`rtsp://nursery-cam.local:8554/cam`).
 * Ideas: switch the IR light from HA (a smart plug or an ESPHome relay) instead of GPIO, send a push
   notification when HA detects sound, show the camera on a wall tablet.
@@ -287,12 +289,15 @@ Common problems:
 ## Security notes
 
 * Everything binds to localhost except Caddy (443/80), WebRTC media (8189) and RTSP (8554).
+  RTSP accepts LAN connections only when enabled in Settings, and then only with the configured username
+  and password; credentials live in `data/settings.json` and `data/mediamtx.yml`, both written mode 0600.
 * Passwords are hashed with scrypt; sessions are random 256-bit cookies (HttpOnly, SameSite=Lax,
   Secure over HTTPS, 30-day sliding expiry, persisted so restarts keep you logged in).
 * Login is rate limited (10/min per IP). State-changing requests are checked for same-origin
   (`Sec-Fetch-Site` / `Origin`). Pages ship a Content-Security-Policy, no inline scripts.
-* RTSP on 8554 is intentionally open to the LAN without a password so Home Assistant can use it.
-  Remove the second `authInternalUsers` entry in `src/mediamtx/config.ts` if you do not want that.
+* Downloads made by the installer (MediaMTX, Node.js) are verified against pinned SHA-256 sums
+  (`deploy/versions.env`, nodejs.org `SHASUMS256.txt`); NodeSource is added as a signed apt repository.
+* Caddy's CA private key stays private; only the certificate is copied to `/etc/lookout/ca.crt` for `/ca.crt`.
 * Do not port-forward the hub to the internet. Use a VPN (WireGuard, Tailscale) for remote viewing.
 * `.env` holds the session secret and is git-ignored; `data/` is git-ignored.
 
@@ -314,6 +319,7 @@ src/                 hub web app (TypeScript, Fastify)
 public/              CSS, browser JS (WHEP client, player, grid, settings, logs), PWA manifest, icons
 deploy/
   install.sh         Raspberry Pi installer (hub or node)
+  fetch-mediamtx.sh  checksum-verified MediaMTX download (shared with scripts/dev.sh)
   update.sh          git pull + rebuild + restart
   detect.sh          board / arch detection
   stream-camera.sh   camera capture → RTSP publish (shared by hub, nodes and dev)

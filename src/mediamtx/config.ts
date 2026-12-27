@@ -69,7 +69,7 @@ export function pathConfig(cam: Camera, opts: GenerateOptions): Record<string, u
 /**
  * Build the complete MediaMTX configuration for the hub from the app settings.
  * - WebRTC/API/playback bound to localhost: only the hub app (after login) reaches them.
- * - RTSP open on the LAN so Home Assistant or VLC can also consume the streams.
+ * - RTSP reachable from the LAN only when enabled in Settings, and then only with credentials.
  */
 export function generateMediamtxConfig(settings: Settings, opts: GenerateOptions): Record<string, unknown> {
   const paths: Record<string, unknown> = {};
@@ -80,6 +80,24 @@ export function generateMediamtxConfig(settings: Settings, opts: GenerateOptions
 
   const record = settings.mode === 'security' && settings.security.record;
 
+  const authUsers: Record<string, unknown>[] = [
+    {
+      user: 'any',
+      pass: '',
+      ips: ['127.0.0.1', '::1'],
+      permissions: [{ action: 'publish' }, { action: 'read' }, { action: 'playback' }, { action: 'api' }],
+    },
+  ];
+  // Optional: LAN clients (Home Assistant, VLC) may read RTSP streams with a username and password.
+  if (settings.network.rtsp.lanAccess && settings.network.rtsp.username && settings.network.rtsp.password) {
+    authUsers.push({
+      user: settings.network.rtsp.username,
+      pass: settings.network.rtsp.password,
+      ips: [],
+      permissions: [{ action: 'read' }],
+    });
+  }
+
   return {
     logLevel: 'info',
     logDestinations: ['stdout', 'file'],
@@ -89,16 +107,7 @@ export function generateMediamtxConfig(settings: Settings, opts: GenerateOptions
     writeQueueSize: 1024,
 
     authMethod: 'internal',
-    authInternalUsers: [
-      {
-        user: 'any',
-        pass: '',
-        ips: ['127.0.0.1', '::1'],
-        permissions: [{ action: 'publish' }, { action: 'read' }, { action: 'playback' }, { action: 'api' }],
-      },
-      // LAN clients (Home Assistant, VLC) may read RTSP streams. Nothing else.
-      { user: 'any', pass: '', ips: [], permissions: [{ action: 'read' }] },
-    ],
+    authInternalUsers: authUsers,
 
     api: true,
     apiAddress: '127.0.0.1:9997',
@@ -155,6 +164,7 @@ export function writeMediamtxConfig(settings: Settings, opts: GenerateOptions = 
   fs.mkdirSync(path.dirname(config.mediamtxConfigFile), { recursive: true });
   // Written in place on purpose: MediaMTX watches this file by inode, and an atomic
   // rename would stop it from noticing later changes.
-  fs.writeFileSync(config.mediamtxConfigFile, yml);
+  fs.writeFileSync(config.mediamtxConfigFile, yml, { mode: 0o600 });
+  fs.chmodSync(config.mediamtxConfigFile, 0o600); // may hold RTSP credentials
   return yml;
 }

@@ -8,10 +8,14 @@ import { logger } from '../logger.js';
 
 const log = logger.child({ component: 'auth' });
 
-function safeNext(next: unknown): string {
-  if (typeof next !== 'string' || !next.startsWith('/') || next.startsWith('//')) return '/';
+/** Only same-origin absolute paths. Browsers turn "/\\host" into "//host", so backslashes are rejected too. */
+export function safeNext(next: unknown): string {
+  if (typeof next !== 'string' || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return '/';
+  if (/[\u0000-\u001f]/.test(next)) return '/';
   return next;
 }
+
+let setupInProgress = false;
 
 export default async function authRoutes(app: FastifyInstance) {
   // First-run wizard
@@ -21,7 +25,8 @@ export default async function authRoutes(app: FastifyInstance) {
   });
 
   app.post<{ Body: Record<string, string> }>('/setup', async (req, reply) => {
-    if (hasUsers()) return reply.code(403).send('Setup already completed');
+    if (hasUsers() || setupInProgress) return reply.code(403).send('Setup already completed');
+    setupInProgress = true;
     const b = req.body ?? {};
     const render = (error: string) => reply.code(400).type('text/html').send(setupPage({ settings: getSettings() }, { error }));
     if (b.password !== b.password2) return render('Passwords do not match');
@@ -35,6 +40,8 @@ export default async function authRoutes(app: FastifyInstance) {
       return reply.redirect('/settings');
     } catch (err) {
       return render((err as Error).message);
+    } finally {
+      setupInProgress = false;
     }
   });
 
@@ -51,7 +58,8 @@ export default async function authRoutes(app: FastifyInstance) {
       const b = req.body ?? {};
       const user = authenticate(b.username ?? '', b.password ?? '');
       if (!user) {
-        log.warn({ username: b.username, ip: req.ip }, 'failed login');
+        // Deliberately no username: people sometimes type a password into that field.
+        log.warn({ ip: req.ip }, 'failed login');
         return reply
           .code(401)
           .type('text/html')
