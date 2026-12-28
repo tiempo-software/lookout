@@ -179,8 +179,16 @@ sudo ./deploy/install.sh --role node --camera usb --device /dev/video0 --audio p
 
 Then open `http://<pi-ip>:8889/nursery` (WebRTC, sub-second, tap the speaker icon for sound) or
 `http://<pi-ip>:8888/nursery` (HLS, a few seconds behind; the fallback if WebRTC will not connect).
-Check what the camera can deliver first with `v4l2-ctl --list-formats-ext -d /dev/video0`; the default
-is MJPEG at 1280x720, 25 fps. `arecord -l` lists microphones; omit `--audio` if there is none.
+Check what the camera can deliver first with `v4l2-ctl --list-formats-ext -d /dev/video0`. `arecord -l`
+lists microphones; omit `--audio` if there is none.
+
+**Keep a USB camera small on a Zero.** ffmpeg decodes the camera's MJPEG in software before the hardware
+H.264 encoder sees it, and 1280x720 at 25 fps saturates a Zero 2 W (slow page, SSH drops). The installer
+therefore defaults a USB camera on Zero-class boards to 640x480, 15 fps, 800 kbps; override with
+`--width/--height/--fps/--bitrate`. If the camera offers H.264 itself (`v4l2-ctl` lists `H264`), use
+`INPUT_FORMAT=h264` in `/etc/lookout/node.env`: the video is passed through with almost no CPU. The
+ribbon camera has none of this cost and keeps 720p. The installer also turns off Wi-Fi power saving on
+Pi boards, which otherwise drops SSH sessions and adds latency.
 
 Standalone mode is plain HTTP and open to anyone on the LAN, like the node's RTSP output. There is no
 login, no night mode, no noise alert and no wake lock: those come with the hub. When the hub is up, add

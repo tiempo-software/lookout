@@ -26,7 +26,7 @@ RUN_HOME=$(getent passwd "$RUN_USER" | cut -d: -f6)
 eval "$("$REPO/deploy/detect.sh")"
 
 ROLE=""; NEW_HOSTNAME=""; CAMERA=pi; DEVICE=/dev/video0; AUDIO=""; NAME=cam
-WIDTH=1280; HEIGHT=720; FPS=25; BITRATE=2000; WITH_CADDY=1; WEB=0
+WIDTH=""; HEIGHT=""; FPS=""; BITRATE=""; WITH_CADDY=1; WEB=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --role) ROLE="$2"; shift 2;;
@@ -46,6 +46,14 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ "$ROLE" == hub || "$ROLE" == node ]] || { echo "--role hub|node is required"; exit 2; }
+# Encoding defaults. USB cameras deliver MJPEG, which ffmpeg decodes in software before the hardware
+# encoder gets it; on a Zero-class board 720p25 saturates every core. The ribbon camera costs almost
+# nothing, so it keeps 720p.
+if [[ "$CLASS" == node-only && "$CAMERA" == usb ]]; then
+  WIDTH=${WIDTH:-640}; HEIGHT=${HEIGHT:-480}; FPS=${FPS:-15}; BITRATE=${BITRATE:-800}
+else
+  WIDTH=${WIDTH:-1280}; HEIGHT=${HEIGHT:-720}; FPS=${FPS:-25}; BITRATE=${BITRATE:-2000}
+fi
 [[ "$MTX_ARCH" != unknown ]] || { echo "unsupported platform $OS/$ARCH"; exit 1; }
 
 echo "== Lookout installer =="
@@ -70,6 +78,13 @@ PKGS=(curl ca-certificates git ffmpeg alsa-utils avahi-daemon)
 if [[ $IS_PI == 1 ]]; then PKGS+=(rpicam-apps v4l-utils); fi
 apt-get install -y -qq "${PKGS[@]}"
 usermod -aG video,audio "$RUN_USER" 2>/dev/null || true
+if [[ $IS_PI == 1 ]] && command -v nmcli >/dev/null; then
+  # Wi-Fi power saving on a Pi drops SSH sessions and adds latency to a live stream.
+  mkdir -p /etc/NetworkManager/conf.d
+  printf '[connection]\nwifi.powersave = 2\n' > /etc/NetworkManager/conf.d/lookout-wifi-powersave.conf
+  nmcli general reload conf 2>/dev/null || true
+  for dev in $(nmcli -t -f DEVICE,TYPE device 2>/dev/null | awk -F: '$2=="wifi"{print $1}'); do iw dev "$dev" set power_save off 2>/dev/null || true; done
+fi
 getent group gpio >/dev/null && usermod -aG gpio "$RUN_USER" || true
 getent group render >/dev/null && usermod -aG render "$RUN_USER" || true
 
