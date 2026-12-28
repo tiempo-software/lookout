@@ -4,6 +4,9 @@
 #   /ca.crt so phones can fetch the root certificate; everything else redirects to HTTPS.
 {
 	admin off
+	# Caddy would otherwise open its own HTTP->HTTPS redirect listener on :80, which may belong to
+	# another service on a shared box. The __HTTP_HOSTS__ block below does the redirect on __HTTP_PORT__.
+	auto_https disable_redirects
 }
 
 (ca_cert) {
