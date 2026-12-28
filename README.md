@@ -223,6 +223,35 @@ plain hostname (`nursery-cam`) works only if your router's DNS resolves DHCP nam
 
 Nodes pull about 2 Mbit/s per camera over Wi-Fi at the default settings; the hub does not re-encode.
 
+### Trimming a node
+
+A camera node only needs MediaMTX, ffmpeg and the network. Two things worth switching off on a Zero,
+especially if it was flashed from the Desktop image rather than Lite (the installer does not do this
+for you, since it is a judgement call on a shared Pi):
+
+* **Bluetooth.** Unused by Lookout, and on a Zero W / Zero 2 W the Bluetooth and Wi-Fi radios share one
+  chip and antenna, so an idle Bluetooth stack still costs Wi-Fi airtime on the link the stream uses.
+* **PipeWire** (`pipewire`, `pipewire-pulse`, `wireplumber`, started per login session by the Desktop
+  image). ffmpeg reads the microphone straight through ALSA (`plughw:…`), so PipeWire is not involved,
+  but when it is running it can grab the same USB mic and leave ffmpeg with *device busy*. About 20 MB
+  of RAM as well, which matters on 512 MB.
+
+```bash
+# off (both persist across reboots)
+sudo systemctl disable --now bluetooth
+systemctl --user disable --now pipewire pipewire-pulse wireplumber
+
+# back on, if the Pi is ever reused for something else
+sudo systemctl enable --now bluetooth
+systemctl --user enable --now pipewire pipewire-pulse wireplumber
+```
+
+`htop` on a healthy Zero 2 W node at 1280x720, 20 fps with the hardware encoder shows each core
+around 25-35 % and ffmpeg's threads adding up to under one core; that remaining load is the MJPEG
+decode of the camera's output. If you see `kswapd0` near the top instead, the Pi is swapping: check for
+the desktop (`systemctl get-default` says `graphical.target`) or for `encoder libx264` in
+`journalctl -u lookout-mediamtx`.
+
 ---
 
 ## iPhone / iPad setup
