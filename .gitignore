@@ -9,3 +9,5 @@ coverage/
 auto.crt
 auto.key
 .vscode/
+CLAUDE.md
+.claude/
