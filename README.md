@@ -57,6 +57,34 @@ errors reported by phones' browsers), and an optional password-protected RTSP ou
 Media flows directly between the browser and MediaMTX over UDP/TCP port 8189 (encrypted DTLS-SRTP);
 only the signaling goes through the web app.
 
+### Why a hub and nodes
+
+The work of a camera system splits into a part that has to happen where the camera is and a part that
+is better done once, somewhere central.
+
+* **What has to happen at the camera is small:** capture frames, compress them, put them on the network.
+  A Pi Zero does this well because it has a hardware H.264 encoder, is cheap, silent, draws little power
+  and is small enough to sit on a shelf near a crib. The node role is deliberately nothing more than
+  MediaMTX plus a capture script, so the smallest board you own can do it, and a second camera is just
+  another identical box.
+* **Everything else is better done once.** Login and sessions, HTTPS, the web pages, recording and
+  retention, the Home Assistant feed, and above all fan-out to viewers: when three phones watch the
+  nursery, the node still sends one stream to the hub and the hub copies it to the three phones. Without
+  a hub each node would need its own web server, accounts and certificate, and would have to relay once
+  per viewer on a board with 512 MB.
+* **The right workload lands on the right hardware.** The hub needs CPU for the web app, disk for
+  recordings, a wired connection and uptime. None of that belongs near a crib. Nodes need to be near the
+  subject and nothing else.
+* **One place to change things.** Cameras are added, renamed and re-tuned on the hub's Settings page,
+  which regenerates the MediaMTX config. A node has a single `/etc/lookout/node.env` and is not touched
+  again once it streams. Security has the same shape: nodes trust the LAN and speak plain RTSP; the hub
+  is the one door viewers go through, with login, HTTPS and the WHEP proxy in front of it.
+
+The [standalone camera](#standalone-camera-no-hub-yet) mode is the deliberate exception: MediaMTX's own
+player page gets a picture on screen with no hub at all, at the cost of everything the hub provides.
+The node does not change when the hub arrives; the hub starts pulling the same RTSP stream and the open
+player page is turned off.
+
 ---
 
 ## Hardware guide
