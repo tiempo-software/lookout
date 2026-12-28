@@ -71,7 +71,11 @@ pick_encoder() {
   if [[ "$model" == *"Raspberry Pi 5"* ]]; then
     log "Pi 5 has no hardware H.264 encoder: using libx264"; echo libx264; return
   fi
-  if ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -q h264_v4l2m2m; then
+  # Capture the list instead of piping into grep -q: with pipefail, grep quitting early gives ffmpeg a
+  # SIGPIPE and the test reads as "not found" even when the encoder is there.
+  local encoders
+  encoders=$(ffmpeg -hide_banner -encoders 2>/dev/null || true)
+  if [[ "$encoders" != *h264_v4l2m2m* ]]; then
     log "this ffmpeg build has no h264_v4l2m2m encoder: falling back to libx264 (software, slow on a Zero)"
     echo libx264; return
   fi
