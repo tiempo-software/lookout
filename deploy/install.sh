@@ -4,6 +4,7 @@
 #   sudo ./deploy/install.sh --role hub                       # web app + MediaMTX + Caddy on this Pi
 #   sudo ./deploy/install.sh --role node --camera pi          # camera node: ribbon camera, RTSP out
 #   sudo ./deploy/install.sh --role node --camera usb --device /dev/video0 --audio plughw:1,0 --name porch
+#   sudo ./deploy/install.sh --role node --camera usb --web   # standalone: watch it at http://<ip>:8889/cam, no hub needed
 #
 # Options:
 #   --role hub|node         required
@@ -13,6 +14,7 @@
 #   --audio DEV             node only: ALSA device for a microphone (default: none)
 #   --name NAME             node only: stream name (default cam) -> rtsp://host:8554/NAME
 #   --width/--height/--fps/--bitrate   node only: encoding parameters
+#   --web                   node only: also serve MediaMTX's WebRTC/HLS player pages on the LAN (standalone camera)
 #   --no-caddy              hub only: skip Caddy (plain HTTP on :3000, LAN-exposed; for testing only)
 set -euo pipefail
 
@@ -24,7 +26,7 @@ RUN_HOME=$(getent passwd "$RUN_USER" | cut -d: -f6)
 eval "$("$REPO/deploy/detect.sh")"
 
 ROLE=""; NEW_HOSTNAME=""; CAMERA=pi; DEVICE=/dev/video0; AUDIO=""; NAME=cam
-WIDTH=1280; HEIGHT=720; FPS=25; BITRATE=2000; WITH_CADDY=1
+WIDTH=1280; HEIGHT=720; FPS=25; BITRATE=2000; WITH_CADDY=1; WEB=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --role) ROLE="$2"; shift 2;;
@@ -38,6 +40,7 @@ while [[ $# -gt 0 ]]; do
     --fps) FPS="$2"; shift 2;;
     --bitrate) BITRATE="$2"; shift 2;;
     --no-caddy) WITH_CADDY=0; shift;;
+    --web) WEB=1; shift;;
     -h|--help) sed -n '2,20p' "$0"; exit 0;;
     *) echo "unknown option $1"; exit 2;;
   esac
@@ -96,6 +99,7 @@ BITRATE=$BITRATE
 INPUT_FORMAT=mjpeg
 HFLIP=0
 VFLIP=0
+WEB=$WEB
 ENV
   "$REPO/deploy/gen-node-config.sh"
   install_unit lookout-mediamtx.service "$REPO/deploy/systemd/lookout-mediamtx.service" \
@@ -105,8 +109,14 @@ ENV
   systemctl enable --now lookout-mediamtx.service
   systemctl restart lookout-mediamtx.service
   echo
+  NODE_IP=$(hostname -I | awk '{print $1}')
   echo "== node ready =="
-  echo "   stream:  rtsp://$(hostname -I | awk '{print $1}'):8554/$NAME"
+  if [[ $WEB == 1 ]]; then
+    echo "   watch:   http://$NODE_IP:8889/$NAME        (WebRTC, sub-second; tap the speaker icon for sound)"
+    echo "            http://$NODE_IP:8888/$NAME        (HLS fallback, a few seconds behind)"
+    echo "            Standalone mode is open to the LAN with no login; switch it off (WEB=0) once a hub pulls this node."
+  fi
+  echo "   stream:  rtsp://$NODE_IP:8554/$NAME"
   echo "            Use the IP (give this Pi a DHCP reservation in your router). MediaMTX on the hub cannot"
   echo "            resolve $HOSTNAME_NOW.local: it is a static Go binary that skips the system's mDNS resolver."
   echo "   edit:    /etc/lookout/node.env  then  sudo $REPO/deploy/gen-node-config.sh && sudo systemctl restart lookout-mediamtx"

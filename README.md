@@ -168,6 +168,27 @@ app at `http://<ip>:3000`. Safari on iOS will refuse the wake lock and home-scre
 
 ---
 
+## Standalone camera (no hub yet)
+
+To see a camera in a browser before you have a hub, install a node with `--web`. It is the normal node
+role plus MediaMTX's own WebRTC and HLS player pages, so there is nothing to build on a small Pi:
+
+```bash
+sudo ./deploy/install.sh --role node --camera usb --device /dev/video0 --audio plughw:1,0 --name nursery --web --hostname nursery-cam
+```
+
+Then open `http://<pi-ip>:8889/nursery` (WebRTC, sub-second, tap the speaker icon for sound) or
+`http://<pi-ip>:8888/nursery` (HLS, a few seconds behind; the fallback if WebRTC will not connect).
+Check what the camera can deliver first with `v4l2-ctl --list-formats-ext -d /dev/video0`; the default
+is MJPEG at 1280x720, 25 fps. `arecord -l` lists microphones; omit `--audio` if there is none.
+
+Standalone mode is plain HTTP and open to anyone on the LAN, like the node's RTSP output. There is no
+login, no night mode, no noise alert and no wake lock: those come with the hub. When the hub is up, add
+this node to it as *Remote node / RTSP URL* and turn the pages off again with `WEB=0` in
+`/etc/lookout/node.env` followed by `sudo ./deploy/gen-node-config.sh && sudo systemctl restart lookout-mediamtx`.
+
+---
+
 ## Adding camera nodes (extra Pis)
 
 On each additional Pi (a Zero W is ideal):
