@@ -35,10 +35,14 @@ export function platform(): PlatformInfo {
   return cached;
 }
 
-/** Non-loopback IPv4 addresses, used as default WebRTC advertised hosts. */
+/** Interfaces that never carry viewer traffic: container bridges, virtual-machine bridges, veth pairs. */
+const VIRTUAL_IFACE = /^(docker|br-|veth|virbr|lxc|lxd|cni|flannel|podman)/;
+
+/** Non-loopback IPv4 addresses, used as default WebRTC advertised hosts. VPN interfaces (tailscale0, wg0) are kept on purpose. */
 export function lanAddresses(): string[] {
   const out: string[] = [];
-  for (const ifaces of Object.values(os.networkInterfaces())) {
+  for (const [name, ifaces] of Object.entries(os.networkInterfaces())) {
+    if (VIRTUAL_IFACE.test(name)) continue;
     for (const i of ifaces ?? []) {
       if (i.family === 'IPv4' && !i.internal) out.push(i.address);
     }

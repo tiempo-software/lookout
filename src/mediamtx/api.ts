@@ -11,9 +11,17 @@ export interface PathStatus {
   source?: string | null;
 }
 
+/** MediaMTX 1.23 reports both the new names (available/tracks2/readerCount/inboundBytes) and the deprecated ones. */
 interface RawPathItem {
   name: string;
-  ready: boolean;
+  available?: boolean;
+  availableTime?: string | null;
+  tracks2?: { codec: string }[];
+  readerCount?: number;
+  inboundBytes?: number;
+  outboundBytes?: number;
+  // deprecated spellings, still sent by 1.x
+  ready?: boolean;
   readyTime?: string | null;
   tracks?: string[];
   bytesReceived?: number;
@@ -33,12 +41,12 @@ export async function listPaths(): Promise<PathStatus[]> {
   const data = await getJson<{ items: RawPathItem[] }>(`${config.mediamtxApi}/v3/paths/list?itemsPerPage=100`);
   return (data.items ?? []).map((p) => ({
     name: p.name,
-    ready: p.ready,
-    readyTime: p.readyTime,
-    tracks: p.tracks ?? [],
-    bytesReceived: p.bytesReceived ?? 0,
-    bytesSent: p.bytesSent ?? 0,
-    readers: p.readers?.length ?? 0,
+    ready: p.available ?? p.ready ?? false,
+    readyTime: p.availableTime ?? p.readyTime ?? null,
+    tracks: p.tracks2?.map((t) => t.codec) ?? p.tracks ?? [],
+    bytesReceived: p.inboundBytes ?? p.bytesReceived ?? 0,
+    bytesSent: p.outboundBytes ?? p.bytesSent ?? 0,
+    readers: p.readerCount ?? p.readers?.length ?? 0,
     source: p.source?.type ?? null,
   }));
 }

@@ -1,0 +1,5 @@
+# MediaMTX with ffmpeg (official image) plus bash, which deploy/stream-camera.sh needs for local cameras
+# and the test pattern. Waits for the hub to write /data/mediamtx.yml instead of crash-looping.
+FROM bluenviron/mediamtx:1.23.0-ffmpeg
+RUN apk add --no-cache bash
+ENTRYPOINT ["/bin/sh", "-c", "while [ ! -f /data/mediamtx.yml ]; do echo 'waiting for the hub to write /data/mediamtx.yml'; sleep 2; done; exec /mediamtx /data/mediamtx.yml"]

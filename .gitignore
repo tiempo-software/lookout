@@ -11,3 +11,4 @@ auto.key
 .vscode/
 CLAUDE.md
 .claude/
+deploy/docker/Caddyfile

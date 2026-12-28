@@ -55,6 +55,8 @@ else
   WIDTH=${WIDTH:-1280}; HEIGHT=${HEIGHT:-720}; FPS=${FPS:-25}; BITRATE=${BITRATE:-2000}
 fi
 [[ "$MTX_ARCH" != unknown ]] || { echo "unsupported platform $OS/$ARCH"; exit 1; }
+# The address viewers use: the source IP of the default route. `hostname -I` lists docker0 first on a Docker host.
+lan_ip() { ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1); exit}}' || true; }
 
 echo "== Lookout installer =="
 echo "   model: ${MODEL:-$OS $ARCH}   role: $ROLE   user: $RUN_USER   repo: $REPO"
@@ -125,7 +127,7 @@ ENV
   systemctl enable --now lookout-mediamtx.service
   systemctl restart lookout-mediamtx.service
   echo
-  NODE_IP=$(hostname -I | awk '{print $1}')
+  NODE_IP=$(lan_ip); [[ -n "$NODE_IP" ]] || NODE_IP=$(hostname -I | awk '{print $1}')
   echo "== node ready =="
   if [[ $WEB == 1 ]]; then
     echo "   watch:   http://$NODE_IP:8889/$NAME        (WebRTC, sub-second; tap the speaker icon for sound)"
@@ -205,7 +207,7 @@ sleep 2
 systemctl restart lookout-mediamtx.service
 
 # ---------------------------------------------------------------- caddy
-LAN_IP=$(hostname -I | awk '{print $1}')
+LAN_IP=$(lan_ip); [[ -n "$LAN_IP" ]] || LAN_IP=$(hostname -I | awk '{print $1}')
 if [[ $WITH_CADDY == 1 ]]; then
   step "installing Caddy (HTTPS with a local certificate authority)"
   if ! command -v caddy >/dev/null; then

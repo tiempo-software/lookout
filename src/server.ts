@@ -1,5 +1,5 @@
 import { config, ensureDataDirs } from './config.js';
-import { logger } from './logger.js';
+import { MEDIAMTX_LOG_FILE, capLogFile, logger } from './logger.js';
 import { buildApp } from './app.js';
 import { getSettings, onSettingsChange } from './settings.js';
 import { writeMediamtxConfig } from './mediamtx/config.js';
@@ -15,6 +15,15 @@ async function main() {
   const settings = getSettings();
   writeMediamtxConfig(settings);
   onSettingsChange((s) => writeMediamtxConfig(s));
+
+  // Without journald (Docker, development) MediaMTX writes an unrotated log file: keep it bounded.
+  if (!config.mediamtxJournalUnit) {
+    const cap = () => {
+      if (capLogFile(MEDIAMTX_LOG_FILE)) logger.info({ file: MEDIAMTX_LOG_FILE }, 'trimmed MediaMTX log');
+    };
+    cap();
+    setInterval(cap, 60 * 60 * 1000).unref();
+  }
 
   const app = await buildApp();
   await app.listen({ port: config.port, host: config.host });

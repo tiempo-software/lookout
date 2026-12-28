@@ -423,7 +423,9 @@ src/                 hub web app (TypeScript, Fastify)
   views/             HTML templates
   light.ts           IR illuminator GPIO control
 public/              CSS, browser JS (WHEP client, player, grid, settings, logs), PWA manifest, icons
+Dockerfile docker-compose.yml   hub in containers (see "Running the hub in Docker")
 deploy/
+  docker/            MediaMTX image (adds bash), Caddyfile template, setup.sh
   install.sh         Raspberry Pi installer (hub or node)
   fetch-mediamtx.sh  checksum-verified MediaMTX download (shared with scripts/dev.sh)
   update.sh          git pull + rebuild + restart

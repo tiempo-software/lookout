@@ -1,0 +1,39 @@
+# Caddy for the Lookout hub in Docker (host networking). Written to deploy/docker/Caddyfile by setup.sh.
+# - HTTPS on 443 with Caddy's local CA, proxied to the hub on 127.0.0.1:3000.
+# - Plain HTTP only on __HTTP_PORT__ (80 may belong to something else on a shared box), and only for
+#   /ca.crt so phones can fetch the root certificate; everything else redirects to HTTPS.
+{
+	admin off
+}
+
+(ca_cert) {
+	handle /ca.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition "attachment; filename=lookout-ca.crt"
+		file_server
+	}
+}
+
+__HTTP_HOSTS__ {
+	import ca_cert
+	handle {
+		redir https://{host}{uri} permanent
+	}
+}
+
+__HOSTS__ {
+	tls internal
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	import ca_cert
+	handle {
+		reverse_proxy 127.0.0.1:3000 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+}

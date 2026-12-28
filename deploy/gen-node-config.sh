@@ -99,7 +99,8 @@ paths:
 $(path_block)
 Y
 echo "wrote $OUT (camera '$CAMERA_NAME', type $CAMERA_TYPE, web player $([[ "$WEB" == 1 || "$WEB" == true ]] && echo on || echo off))"
-IP=$(hostname -I 2>/dev/null | awk '{print $1}' || true)
+IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1); exit}}' || true)
+[[ -n "$IP" ]] || IP=$(hostname -I 2>/dev/null | awk '{print $1}' || true)
 if [[ "$WEB" == 1 || "$WEB" == true ]]; then
   echo "watch it:        http://${IP:-<ip>}:8889/$CAMERA_NAME   (HLS fallback: http://${IP:-<ip>}:8888/$CAMERA_NAME)"
 fi

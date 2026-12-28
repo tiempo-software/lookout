@@ -17,7 +17,7 @@ export async function buildApp() {
   const app = Fastify({
     loggerInstance: logger.child({ component: 'http' }),
     disableRequestLogging: true,
-    trustProxy: '127.0.0.1',
+    trustProxy: config.trustProxy,
     bodyLimit: 1024 * 1024,
   });
 

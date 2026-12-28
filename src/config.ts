@@ -36,6 +36,8 @@ export const config = {
   port: Number(env('PORT', '3000')),
   host: env('HOST', '127.0.0.1'),
   sessionSecret: env('SESSION_SECRET', ''),
+  /** Reverse proxies whose X-Forwarded-* headers are believed (comma-separated IPs/CIDRs). */
+  trustProxy: env('TRUST_PROXY', '127.0.0.1').split(',').map((s) => s.trim()).filter(Boolean),
   dataDir: DATA_DIR,
   logsDir: path.join(DATA_DIR, 'logs'),
   recordingsDir: path.join(DATA_DIR, 'recordings'),

@@ -1,0 +1,55 @@
+# Lookout hub in Docker. Run deploy/docker/setup.sh once, then: docker compose up -d --build
+#
+# All three services use the host's network namespace on purpose:
+#   - WebRTC needs MediaMTX to advertise the host's real LAN IP and receive UDP/TCP 8189 directly;
+#   - the hub reaches MediaMTX on 127.0.0.1 ports that stay bound to localhost (never on the LAN);
+#   - Caddy takes 443 (and the HTTP port chosen in setup.sh) directly.
+# Everything the hub and MediaMTX share lives in ./data (settings, users, generated mediamtx.yml,
+# recordings, logs), owned by your user: both containers run with your uid/gid from .env.
+services:
+  hub:
+    build: .
+    image: lookout-hub:local
+    container_name: lookout-hub
+    network_mode: host
+    init: true
+    restart: unless-stopped
+    user: "${LOOKOUT_UID:-1000}:${LOOKOUT_GID:-1000}"
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      NODE_ENV: production
+      LOG_PRETTY: "0"
+    volumes:
+      - ./data:/data
+
+  mediamtx:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.mediamtx
+    image: lookout-mediamtx:local
+    container_name: lookout-mediamtx
+    network_mode: host
+    restart: unless-stopped
+    depends_on: [hub]
+    user: "${LOOKOUT_UID:-1000}:${LOOKOUT_GID:-1000}"
+    volumes:
+      - ./data:/data
+      - ./deploy:/app/deploy:ro
+    # For a camera plugged into the hub machine itself, also pass the device through:
+    # devices: ["/dev/video0:/dev/video0"]   and add   group_add: ["video"]
+
+  caddy:
+    image: caddy:2
+    container_name: lookout-caddy
+    network_mode: host
+    restart: unless-stopped
+    depends_on: [hub]
+    volumes:
+      - ./deploy/docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

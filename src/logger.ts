@@ -21,6 +21,38 @@ export function currentAppLogFile(): string | undefined {
   return best?.file;
 }
 
+/**
+ * MediaMTX never rotates its own log file. Where it writes one (development, Docker), keep it bounded:
+ * once it passes maxBytes, keep only the last keepBytes. MediaMTX opens the file with O_APPEND, so
+ * truncating in place is safe: its next write lands at the new end.
+ */
+export function capLogFile(file: string, maxBytes = 20 * 1024 * 1024, keepBytes = 2 * 1024 * 1024): boolean {
+  let size: number;
+  try {
+    size = fs.statSync(file).size;
+  } catch {
+    return false;
+  }
+  if (size <= maxBytes) return false;
+  let fd: number;
+  try {
+    fd = fs.openSync(file, 'r+');
+  } catch {
+    return false; // not ours to write (different uid): leave it alone
+  }
+  try {
+    const tail = Buffer.alloc(keepBytes);
+    const n = fs.readSync(fd, tail, 0, keepBytes, size - keepBytes);
+    const firstNewline = tail.indexOf(10);
+    const chunk = tail.subarray(firstNewline >= 0 ? firstNewline + 1 : 0, n);
+    fs.ftruncateSync(fd, 0);
+    fs.writeSync(fd, chunk, 0, chunk.length, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  return true;
+}
+
 const targets: pino.TransportTargetOptions[] = [
   {
     target: 'pino-roll',
