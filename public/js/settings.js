@@ -8,7 +8,7 @@
   const defaultCamera = document.getElementById('defaultCamera');
 
   const isMac = data.platform.os === 'darwin';
-  const CAMERA_DEFAULTS = { id: '', name: '', enabled: true, source: data.platform.isRaspberryPi ? 'pi' : isMac ? 'mac' : 'usb', device: isMac ? '0' : '/dev/video0', audioDevice: isMac ? '1' : '', inputFormat: 'mjpeg', width: 1280, height: 720, fps: 25, bitrateKbps: 2000, rtspUrl: '', hflip: false, vflip: false };
+  const CAMERA_DEFAULTS = { id: '', name: '', enabled: true, source: data.platform.isRaspberryPi ? 'pi' : isMac ? 'mac' : 'usb', device: isMac ? '0' : '/dev/video0', audioDevice: isMac ? '1' : '', inputFormat: 'mjpeg', width: 1280, height: 720, fps: 25, bitrateKbps: 2000, rtspUrl: '', rtspUsername: '', rtspPassword: '', hflip: false, vflip: false };
 
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function note(text, bad) { saveStatus.textContent = text; saveStatus.className = bad ? 'error' : 'muted'; }
@@ -99,13 +99,13 @@
     try {
       const res = await fetch('/api/status');
       const j = await res.json();
-      if (!j.mediamtx) { statusTable.innerHTML = '<span class="error">MediaMTX is not reachable. Is the mediamtx service running? Check Logs.</span>'; return; }
+      if (!j.mediamtx) { statusTable.innerHTML = '<span class="error">The streaming service (MediaMTX) is not running. See Logs.</span>'; return; }
       statusTable.innerHTML = '<table class="table"><thead><tr><th>Camera</th><th>Source</th><th>State</th><th>Tracks</th><th>Viewers</th><th>Received</th></tr></thead><tbody>' +
         j.cameras.map((c) => '<tr><td>' + esc(c.name) + ' <span class="muted">(' + esc(c.id) + ')</span></td><td>' + esc(c.source) + '</td><td><span class="status-dot ' + (c.ready ? 'ok' : c.enabled ? 'bad' : '') + '"></span>' + (c.enabled ? (c.ready ? 'live' : 'not ready') : 'disabled') + '</td><td>' + esc(c.tracks.join(', ') || '—') + '</td><td>' + c.readers + '</td><td>' + fmtBytes(c.bytesReceived) + '</td></tr>').join('') +
         '</tbody></table>';
       document.querySelectorAll('fieldset.camera').forEach((node) => {
         const cam = settings.cameras[node.dataset.index]; const st = j.cameras.find((c) => c.id === (cam && cam.id));
-        node.querySelector('[data-status]').textContent = st ? (st.ready ? 'Live · ' + st.tracks.join(' + ') : (st.enabled ? 'Not streaming yet (check MediaMTX log)' : 'Disabled')) : 'Unsaved';
+        node.querySelector('[data-status]').textContent = st ? (st.ready ? 'Live · ' + st.tracks.join(' + ') : (st.enabled ? 'Not streaming yet (see Logs)' : 'Disabled')) : 'Unsaved';
       });
     } catch (err) { statusTable.textContent = 'Status unavailable: ' + err.message; }
   }

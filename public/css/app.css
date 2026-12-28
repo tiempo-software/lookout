@@ -24,7 +24,6 @@ p { margin: .25rem 0 .75rem; }
 
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .6rem 1rem; padding-top: calc(.6rem + env(safe-area-inset-top)); background: var(--panel); border-bottom: 1px solid #222a3a; position: sticky; top: 0; z-index: 10; }
 .brand { color: var(--text); font-weight: 600; display: flex; align-items: center; gap: .5rem; }
-.mode-pill { font-size: .7rem; font-weight: 500; padding: .1rem .5rem; border-radius: 999px; background: var(--panel-2); color: var(--muted); }
 .topbar nav { display: flex; gap: .25rem; align-items: center; flex-wrap: wrap; }
 .topbar nav a { padding: .4rem .7rem; border-radius: 8px; color: var(--muted); }
 .topbar nav a.active, .topbar nav a:hover { background: var(--panel-2); color: var(--text); text-decoration: none; }
@@ -81,9 +80,12 @@ main.full { position: fixed; inset: 0; }
 .controls.hidden-soft { opacity: 0; pointer-events: none; }
 .controls-left, .controls-right { display: flex; gap: .45rem; align-items: center; }
 .controls-right { justify-content: flex-end; }
-.controls .btn { background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.18); color: #fff; padding: .5rem .7rem; border-radius: 10px; font-size: 1.05rem; line-height: 1; backdrop-filter: blur(6px); }
+.controls .btn { display: inline-flex; align-items: center; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.18); color: #fff; padding: .5rem .6rem; border-radius: 10px; font-size: 1.05rem; line-height: 1; backdrop-filter: blur(6px); }
 .controls .btn.on { background: rgba(110,168,254,.55); border-color: rgba(110,168,254,.9); }
 .controls a.btn { text-decoration: none; display: inline-flex; }
+.controls .btn svg { display: block; }
+.controls .btn .when-muted, .controls .btn .when-sound { display: none; }
+.controls .btn.muted .when-muted, .controls .btn:not(.muted) .when-sound { display: block; }
 .cam-name { color: #fff; font-weight: 600; text-shadow: 0 1px 3px #000; }
 .clock { color: #ddd; font-variant-numeric: tabular-nums; font-size: .95rem; margin-right: .3rem; }
 .meter { position: relative; width: min(240px, 30vw); height: 8px; border-radius: 4px; background: rgba(255,255,255,.15); overflow: hidden; }

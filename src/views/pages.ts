@@ -8,6 +8,20 @@ interface Ctx {
   user?: AuthUser;
 }
 
+/** Inline SVG icons for the player controls (one stroke set, no emoji). */
+const svg = (d: string) =>
+  `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICONS = {
+  settings: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  grid: svg('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'),
+  muted: svg('<path d="M11 5 6 9H2v6h4l5 4z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>'),
+  sound: svg('<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/>'),
+  moon: svg('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
+  bell: svg('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>'),
+  light: svg('<path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.1 14.4A6 6 0 1 0 8.9 14.4 4 4 0 0 1 10 17v1h4v-1a4 4 0 0 1 1.1-2.6z"/>'),
+  fullscreen: svg('<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>'),
+};
+
 export function loginPage(ctx: Ctx, opts: { error?: string; next?: string; username?: string }): string {
   return layout({
     title: 'Log in',
@@ -87,7 +101,7 @@ ${jsonScript('player-config', cfg)}
 
   <div class="controls" id="controls">
     <div class="controls-left">
-      <a class="btn icon" href="${isBaby ? '/settings' : '/cameras'}" title="${isBaby ? 'Settings' : 'All cameras'}">${isBaby ? '⚙︎' : '⊞'}</a>
+      <a class="btn icon" href="${isBaby ? '/settings' : '/cameras'}" title="${isBaby ? 'Settings' : 'All cameras'}">${isBaby ? ICONS.settings : ICONS.grid}</a>
       ${
         cams.length > 1
           ? `<select id="cameraSelect" class="btn" title="Camera">${cams
@@ -101,11 +115,11 @@ ${jsonScript('player-config', cfg)}
     </div>
     <div class="controls-right">
       <span class="clock" id="clock"></span>
-      <button class="btn" id="muteBtn" type="button" title="Mute / unmute">🔇</button>
-      ${isBaby ? `<button class="btn" id="nightBtn" type="button" title="Night mode">🌙</button>` : ''}
-      ${isBaby ? `<button class="btn" id="alertBtn" type="button" title="Noise alert">🔔</button>` : ''}
-      ${ir ? `<button class="btn" id="lightBtn" type="button" title="IR light">💡</button>` : ''}
-      <button class="btn" id="fsBtn" type="button" title="Full screen">⛶</button>
+      <button class="btn" id="muteBtn" type="button" title="Mute / unmute"><span class="when-muted">${ICONS.muted}</span><span class="when-sound">${ICONS.sound}</span></button>
+      ${isBaby ? `<button class="btn" id="nightBtn" type="button" title="Night mode">${ICONS.moon}</button>` : ''}
+      ${isBaby ? `<button class="btn" id="alertBtn" type="button" title="Noise alert">${ICONS.bell}</button>` : ''}
+      ${ir ? `<button class="btn" id="lightBtn" type="button" title="IR light">${ICONS.light}</button>` : ''}
+      <button class="btn" id="fsBtn" type="button" title="Full screen">${ICONS.fullscreen}</button>
     </div>
   </div>
 </div>`,
@@ -197,9 +211,9 @@ ${jsonScript('settings-data', { settings: s, platform: extra.platform, users: ex
 
   <section class="card" id="cameras">
     <h2>Cameras</h2>
-    <p class="muted">Cameras attached to this hub (Pi ribbon camera, USB camera, or this Mac's camera in development) or pulled from another Pi running the node role (RTSP). Saving rewrites the MediaMTX configuration; streams restart within a few seconds.</p>
+    <p class="muted">Cameras attached to this hub, or pulled from a camera node over RTSP. Saving restarts the streams; they are back within a few seconds.</p>
     <div id="cameraList"></div>
-    <button type="button" class="secondary" id="addCamera">+ Add camera</button>
+    <button type="button" class="secondary" id="addCamera">Add camera</button>
     <template id="cameraTpl">
       <fieldset class="camera">
         <div class="camera-head"><strong class="camera-title">Camera</strong>
@@ -218,6 +232,8 @@ ${jsonScript('settings-data', { settings: s, platform: extra.platform, users: ex
           <label data-for="usb mac">Video device <input data-f="device" placeholder="/dev/video0"></label>
           <label data-for="usb">Input format <select data-f="inputFormat"><option value="mjpeg">MJPEG</option><option value="yuyv422">YUYV (raw)</option><option value="h264">H.264 (camera encodes)</option></select></label>
           <label data-for="rtsp">RTSP URL (use the node's IP, not .local) <input data-f="rtspUrl" placeholder="rtsp://192.168.1.21:8554/cam"></label>
+          <label data-for="rtsp">Node username (if the node has one) <input data-f="rtspUsername" autocomplete="off"></label>
+          <label data-for="rtsp">Node password <input data-f="rtspPassword" type="password" autocomplete="new-password"></label>
           <label data-for="pi usb mac">Audio device <input data-f="audioDevice" placeholder="hw:1,0 (empty = no audio)"></label>
           <label data-for="pi usb mac">Width <input data-f="width" type="number" min="160" max="1920" step="2"></label>
           <label data-for="pi usb mac">Height <input data-f="height" type="number" min="120" max="1080" step="2"></label>

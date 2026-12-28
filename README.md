@@ -27,7 +27,7 @@ errors reported by phones' browsers), and an optional password-protected RTSP ou
  │ MediaMTX             │      │ MediaMTX             │
  │  rpiCamera -> RTSP   │      │  ffmpeg -> RTSP      │
  └──────────┬───────────┘      └──────────┬───────────┘
-            │ rtsp://192.168.1.21:8554/cam│ rtsp://192.168.1.22:8554/cam
+            │ rtsp://192.168.1.21:8554/cam│ rtsp://192.168.1.22:8554/cam  (user + password)
             ▼                             ▼
  ┌───────────────────────────────────────────────────────────┐
  │ HUB (Raspberry Pi 3 or better)                            │
@@ -77,8 +77,9 @@ is better done once, somewhere central.
   subject and nothing else.
 * **One place to change things.** Cameras are added, renamed and re-tuned on the hub's Settings page,
   which regenerates the MediaMTX config. A node has a single `/etc/lookout/node.env` and is not touched
-  again once it streams. Security has the same shape: nodes trust the LAN and speak plain RTSP; the hub
-  is the one door viewers go through, with login, HTTPS and the WHEP proxy in front of it.
+  again once it streams. Security has the same shape: a node has one username and password that readers on the
+  LAN must present; the hub is the one door viewers go through, with login, HTTPS and the WHEP proxy in
+  front of it.
 
 The [standalone camera](#standalone-camera-no-hub-yet) mode is the deliberate exception: MediaMTX's own
 player page gets a picture on screen with no hub at all, at the cost of everything the hub provides.
@@ -206,11 +207,12 @@ To see a camera in a browser before you have a hub, install a node with `--web`.
 role plus MediaMTX's own WebRTC and HLS player pages, so there is nothing to build on a small Pi:
 
 ```bash
-sudo ./deploy/install.sh --role node --camera usb --device /dev/video0 --audio plughw:1,0 --name nursery --web --hostname nursery-cam
+sudo ./deploy/install.sh --role node --camera usb --device /dev/video0 --audio plughw:1,0 --name nursery --web --hostname nursery-cam --rtsp-user hub --rtsp-pass 'a-long-password'
 ```
 
 Then open `http://<pi-ip>:8889/nursery` (WebRTC, sub-second, tap the speaker icon for sound) or
-`http://<pi-ip>:8888/nursery` (HLS, a few seconds behind; the fallback if WebRTC will not connect).
+`http://<pi-ip>:8888/nursery` (HLS, a few seconds behind; the fallback if WebRTC will not connect). The
+browser asks for the username and password you gave.
 Check what the camera can deliver first with `v4l2-ctl --list-formats-ext -d /dev/video0`. `arecord -l`
 lists microphones; omit `--audio` if there is none.
 
@@ -222,8 +224,8 @@ therefore defaults a USB camera on Zero-class boards to 640x480, 15 fps, 800 kbp
 ribbon camera has none of this cost and keeps 720p. The installer also turns off Wi-Fi power saving on
 Pi boards, which otherwise drops SSH sessions and adds latency.
 
-Standalone mode is plain HTTP and open to anyone on the LAN, like the node's RTSP output. There is no
-login, no night mode, no noise alert and no wake lock: those come with the hub. When the hub is up, add
+Standalone mode is plain HTTP, so the password crosses the LAN unencrypted, and there is no night
+mode, no noise alert and no wake lock: those come with the hub. When the hub is up, add
 this node to it as *Remote node / RTSP URL* and turn the pages off again with `WEB=0` in
 `/etc/lookout/node.env` followed by `sudo ./deploy/gen-node-config.sh && sudo systemctl restart lookout-mediamtx`.
 
@@ -235,14 +237,22 @@ On each additional Pi (a Zero W is ideal):
 
 ```bash
 git clone https://github.com/tiempo-software/lookout.git && cd lookout
-sudo ./deploy/install.sh --role node --camera pi --hostname nursery-cam
+sudo ./deploy/install.sh --role node --camera pi --hostname nursery-cam --rtsp-user hub --rtsp-pass 'a-long-password'
 # or: --camera usb --device /dev/video0 --audio plughw:1,0 --name porch
 # optional: --width 1280 --height 720 --fps 25 --bitrate 2000
 ```
 
 The node runs only MediaMTX and publishes `rtsp://<node-ip>:8554/cam` (the installer prints the exact
-URL). On the hub add a camera with source **Remote node / RTSP URL** and that address. Settings for a
-node are in `/etc/lookout/node.env`; after editing run `sudo ./deploy/gen-node-config.sh && sudo systemctl restart lookout-mediamtx`.
+URL). On the hub add a camera with source **Remote node / RTSP URL**, that address, and the node's
+username and password. Settings for a node are in `/etc/lookout/node.env` (`RTSP_USER` and `RTSP_PASS`
+among them; the file is mode 0600); after editing run `sudo ./deploy/gen-node-config.sh && sudo systemctl restart lookout-mediamtx`.
+
+**Set a password on every node.** Without `--rtsp-user`/`--rtsp-pass` anything on the LAN can watch the
+stream, and the installer says so. With them, MediaMTX on the node only serves readers that present the
+credentials; the capture script on the node itself still publishes over localhost without one. RTSP
+sends the password in the clear, so this keeps casual devices and guests out rather than a determined
+attacker on your LAN; the hub's own site is the encrypted door. To add a password to an existing node,
+put the two lines in `node.env`, regenerate, restart, then enter the same values on the hub's camera.
 
 **Use the node's IP address, not `nursery-cam.local`.** MediaMTX is a static Go binary that bypasses the
 system's mDNS resolver, so a `.local` name that works from the shell on the hub still fails inside
@@ -306,7 +316,7 @@ the desktop (`systemctl get-default` says `graphical.target`) or for `encoder li
 immediately. Recording only runs in security mode.
 
 **Cameras** — each has an id (used in URLs and the RTSP path), a name, a source, resolution, FPS,
-bitrate, optional audio device and flips.
+bitrate, optional audio device and flips. A remote node has a URL plus the node's username and password.
 
 | Source | Use for | How it is captured |
 |---|---|---|
@@ -342,7 +352,7 @@ go2rtc WebRTC support and use them in automations:
 * On the hub: **Settings → Network → Allow RTSP access from the LAN**, set a username and password.
 * In HA: **Settings → Devices & services → Add integration → Generic Camera**
   Stream source: `rtsp://USER:PASSWORD@<hub-ip>:8554/<camera id>`.
-* Nodes can also be added directly (`rtsp://<node-ip>:8554/cam`).
+* Nodes can also be added directly (`rtsp://USER:PASSWORD@<node-ip>:8554/cam` with the node's credentials).
 * Ideas: switch the IR light from HA (a smart plug or an ESPHome relay) instead of GPIO, send a push
   notification when HA detects sound, show the camera on a wall tablet.
 
@@ -353,7 +363,7 @@ wake lock are not things HA's camera card does.
 
 ## IR illuminator control
 
-Baby monitor mode has a 💡 button that drives a GPIO pin on the hub (BCM numbering, default 17).
+Baby monitor mode has an IR light button that drives a GPIO pin on the hub (BCM numbering, default 17).
 Wire the pin to a logic-level MOSFET (or a relay module) that switches the illuminator's 12 V (or
 5 V) supply; never power LEDs from the GPIO pin itself. Enable it under *Settings → Baby monitor → IR
 illuminator*. The app uses `pinctrl` (Raspberry Pi OS Bookworm+) with `raspi-gpio` as a fallback; the
@@ -403,6 +413,9 @@ Common problems:
 * Downloads made by the installer (MediaMTX, Node.js) are verified against pinned SHA-256 sums
   (`deploy/versions.env`, nodejs.org `SHASUMS256.txt`); NodeSource is added as a signed apt repository.
 * Caddy's CA private key stays private; only the certificate is copied to `/etc/lookout/ca.crt` for `/ca.crt`.
+* Camera nodes serve RTSP to the LAN; give each a username and password (`--rtsp-user`/`--rtsp-pass`)
+  so only the hub and Home Assistant can read them. The hub stores those credentials in
+  `data/settings.json` and `data/mediamtx.yml` (mode 0600).
 * Do not port-forward the hub to the internet. Use a VPN (WireGuard, Tailscale) for remote viewing.
 * `.env` holds the session secret and is git-ignored; `data/` is git-ignored.
 

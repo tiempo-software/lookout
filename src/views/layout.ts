@@ -50,7 +50,6 @@ export interface LayoutOptions {
 
 export function layout(o: LayoutOptions): string {
   const nav = navFor(o.settings, o.user, o.current);
-  const modeLabel = o.settings.mode === 'baby' ? 'Baby monitor' : 'Security';
   const scripts = ['/js/client-log.js', ...(o.scripts ?? [])]
     .map((s) => `<script src="${esc(s)}" defer></script>`)
     .join('\n');
@@ -75,7 +74,7 @@ ${
   o.fullscreen
     ? ''
     : `<header class="topbar">
-  <a class="brand" href="/">${esc(o.settings.siteName)} <span class="mode-pill">${modeLabel}</span></a>
+  <a class="brand" href="/">${esc(o.settings.siteName)}</a>
   <nav>${nav.map((n) => `<a href="${esc(n.href)}"${n.active ? ' class="active"' : ''}>${esc(n.label)}</a>`).join('')}
   ${o.user ? `<form method="post" action="/logout" class="inline"><button class="link" type="submit">Log out (${esc(o.user.username)})</button></form>` : ''}</nav>
 </header>`

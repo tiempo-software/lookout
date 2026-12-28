@@ -21,6 +21,26 @@ function generate(env: Record<string, string>): any {
 }
 
 describe('deploy/gen-node-config.sh', () => {
+  it('lets anyone on the LAN read when no credentials are set, and says so', () => {
+    const c = generate({ CAMERA_TYPE: 'usb', CAMERA_NAME: 'cam' });
+    const lan = c.authInternalUsers.find((u: any) => Array.isArray(u.ips) && u.ips.length === 0);
+    expect(lan).toMatchObject({ user: 'any', permissions: [{ action: 'read' }] });
+  });
+
+  it('requires RTSP_USER/RTSP_PASS from LAN readers when set, quoting the password for YAML', () => {
+    const c = generate({ CAMERA_TYPE: 'usb', CAMERA_NAME: 'cam', RTSP_USER: 'hub', RTSP_PASS: "it's: #tricky" });
+    const lan = c.authInternalUsers.find((u: any) => Array.isArray(u.ips) && u.ips.length === 0);
+    expect(lan).toMatchObject({ user: 'hub', pass: "it's: #tricky", permissions: [{ action: 'read' }] });
+    // localhost publishing (the capture script) still needs no password
+    const local = c.authInternalUsers.find((u: any) => u.ips?.includes('127.0.0.1'));
+    expect(local).toMatchObject({ user: 'any', permissions: [{ action: 'publish' }, { action: 'read' }] });
+    expect(c.authInternalUsers.some((u: any) => u.user === 'any' && Array.isArray(u.ips) && u.ips.length === 0)).toBe(false);
+  });
+
+  it('rejects a password without a username', () => {
+    expect(() => generate({ CAMERA_NAME: 'cam', RTSP_PASS: 'secret12' })).toThrow();
+  });
+
   it('generates an RTSP-only node by default', () => {
     const c = generate({ CAMERA_TYPE: 'usb', CAMERA_NAME: 'porch', DEVICE: '/dev/video2', AUDIO: 'plughw:1,0' });
     expect(c.rtsp).toBe(true);

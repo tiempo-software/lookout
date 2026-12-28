@@ -6,6 +6,8 @@
 #   ENCODER=auto|v4l2m2m|libx264   force the video encoder (usb only); auto picks the Pi hardware encoder when present
 #   WEB=1   standalone mode: also serve MediaMTX's own WebRTC (:8889) and HLS (:8888) player pages on the
 #           LAN, so the camera can be watched in a browser without a hub (open to the LAN, no login).
+#   RTSP_USER=hub RTSP_PASS=secret   require these credentials from anything on the LAN that reads the stream
+#           (the hub, Home Assistant, the --web player pages). Empty = no password: anyone on the LAN can watch.
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ENV_FILE=${ENV_FILE:-/etc/lookout/node.env}
@@ -16,6 +18,21 @@ LOG_FILE=${LOG_FILE:-/var/log/lookout/mediamtx.log}
 CAMERA_TYPE=${CAMERA_TYPE:-pi}; CAMERA_NAME=${CAMERA_NAME:-cam}; DEVICE=${DEVICE:-/dev/video0}; AUDIO=${AUDIO:-}
 WIDTH=${WIDTH:-1280}; HEIGHT=${HEIGHT:-720}; FPS=${FPS:-25}; BITRATE=${BITRATE:-2000}
 INPUT_FORMAT=${INPUT_FORMAT:-mjpeg}; HFLIP=${HFLIP:-0}; VFLIP=${VFLIP:-0}; WEB=${WEB:-0}; ENCODER=${ENCODER:-auto}
+RTSP_USER=${RTSP_USER:-}; RTSP_PASS=${RTSP_PASS:-}
+if [[ -n "$RTSP_PASS" && -z "$RTSP_USER" ]]; then echo "RTSP_PASS needs RTSP_USER" >&2; exit 2; fi
+if [[ -n "$RTSP_USER" && ! "$RTSP_USER" =~ ^[A-Za-z0-9._-]{1,64}$ ]]; then echo "RTSP_USER: letters, digits, . _ or -" >&2; exit 2; fi
+
+# YAML single-quoted scalar: the only escape is '' for a literal quote.
+yq() { local q=$1; q=${q//\'/\'\'}; printf "'%s'" "$q"; }
+
+# Who may read the stream from the LAN: a named user when credentials are set, otherwise anyone.
+lan_reader() {
+  if [[ -n "$RTSP_USER" ]]; then
+    printf '  - user: %s\n    pass: %s\n' "$(yq "$RTSP_USER")" "$(yq "$RTSP_PASS")"
+  else
+    printf '  - user: any\n    pass:\n'
+  fi
+}
 
 bool() { [[ "$1" == 1 || "$1" == true ]] && echo true || echo false; }
 
@@ -80,8 +97,7 @@ authInternalUsers:
     pass:
     ips: ["127.0.0.1", "::1"]
     permissions: [{action: publish}, {action: read}]
-  - user: any
-    pass:
+$(lan_reader)
     ips: []
     permissions: [{action: read}]
 api: no
@@ -105,3 +121,8 @@ if [[ "$WEB" == 1 || "$WEB" == true ]]; then
   echo "watch it:        http://${IP:-<ip>}:8889/$CAMERA_NAME   (HLS fallback: http://${IP:-<ip>}:8888/$CAMERA_NAME)"
 fi
 echo "hub should pull: rtsp://${IP:-<ip>}:8554/$CAMERA_NAME   (use the IP, not $(hostname).local; see README)"
+if [[ -n "$RTSP_USER" ]]; then
+  echo "credentials:     user $RTSP_USER (enter them on the hub's camera form; the --web pages ask for them in the browser)"
+else
+  echo "no password:     anyone on the LAN can read the stream. Set RTSP_USER and RTSP_PASS in $ENV_FILE to require one."
+fi

@@ -28,7 +28,7 @@
       } else if (source === 'app') {
         out.innerHTML = j.text ? j.text.split('\n').map(renderAppLine).join('\n') : '<span class="muted">Empty.</span>';
       } else {
-        out.textContent = j.text || 'Empty (is MediaMTX running with the generated config?)';
+        out.textContent = j.text || 'Empty. Is the streaming service running?';
       }
       if (atBottom || first) out.scrollTop = out.scrollHeight;
       first = false;

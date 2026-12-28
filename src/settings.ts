@@ -23,8 +23,11 @@ export const CameraSchema = z.object({
   height: z.number().int().min(120).max(1080).default(720),
   fps: z.number().int().min(5).max(30).default(25),
   bitrateKbps: z.number().int().min(200).max(8000).default(2000),
-  /** rtsp only: URL of a camera node (rtsp://zero1.local:8554/cam) */
+  /** rtsp only: URL of a camera node (rtsp://192.168.1.21:8554/cam) */
   rtspUrl: z.string().trim().max(512).default(''),
+  /** rtsp only: credentials the node requires (RTSP_USER / RTSP_PASS in its node.env). Empty = none. */
+  rtspUsername: z.string().trim().max(64).default(''),
+  rtspPassword: z.string().max(128).default(''),
   hflip: z.boolean().default(false),
   vflip: z.boolean().default(false),
 });
@@ -108,6 +111,14 @@ export function loadSettings(): Settings {
   return current;
 }
 
+function parseUrl(u: string): URL | undefined {
+  try {
+    return new URL(u);
+  } catch {
+    return undefined;
+  }
+}
+
 export function getSettings(): Settings {
   return current ?? loadSettings();
 }
@@ -119,8 +130,11 @@ export function saveSettings(input: unknown): Settings {
   for (const c of parsed.cameras) {
     if (ids.has(c.id)) throw new Error(`duplicate camera id "${c.id}"`);
     ids.add(c.id);
-    if (c.source === 'rtsp' && !/^rtsps?:\/\//.test(c.rtspUrl)) {
-      throw new Error(`camera "${c.id}": rtspUrl must start with rtsp://`);
+    if (c.source === 'rtsp') {
+      if (!/^rtsps?:\/\//.test(c.rtspUrl)) throw new Error(`camera "${c.id}": rtspUrl must start with rtsp://`);
+      if (!parseUrl(c.rtspUrl)?.hostname) throw new Error(`camera "${c.id}": rtspUrl is not a valid URL`);
+      if (c.rtspUsername && !/^[A-Za-z0-9._-]{1,64}$/.test(c.rtspUsername)) throw new Error(`camera "${c.id}": username: letters, digits, . _ or -`);
+      if (c.rtspPassword && !c.rtspUsername) throw new Error(`camera "${c.id}": a password needs a username`);
     }
     if (c.source === 'usb' && !c.device) throw new Error(`camera "${c.id}": usb cameras need a device (e.g. /dev/video0)`);
     if (c.source === 'mac' && !c.device) c.device = '0';

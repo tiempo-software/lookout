@@ -61,7 +61,7 @@
 
   // ---- audio: mute + level meter + noise alert ----
   function updateMuteUi() {
-    muteBtn.textContent = video.muted ? '🔇' : '🔊';
+    muteBtn.classList.toggle('muted', video.muted);
     muteBtn.classList.toggle('on', !video.muted);
     tapUnmute.classList.toggle('hidden', !video.muted || !isBaby);
   }

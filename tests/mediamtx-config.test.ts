@@ -5,7 +5,7 @@ import { SettingsSchema, type Camera } from '../src/settings.js';
 
 const opts: GenerateOptions = { recordingsDir: '/data/rec', logFile: '/data/logs/mediamtx.log', streamScript: '/repo/deploy/stream-camera.sh', rtspPort: 8554 };
 
-const usb: Camera = { id: 'door', name: 'Door', enabled: true, source: 'usb', device: '/dev/video0', audioDevice: 'hw:1,0', inputFormat: 'mjpeg', width: 1280, height: 720, fps: 25, bitrateKbps: 2000, rtspUrl: '', hflip: false, vflip: true };
+const usb: Camera = { id: 'door', name: 'Door', enabled: true, source: 'usb', device: '/dev/video0', audioDevice: 'hw:1,0', inputFormat: 'mjpeg', width: 1280, height: 720, fps: 25, bitrateKbps: 2000, rtspUrl: '', rtspUsername: '', rtspPassword: '', hflip: false, vflip: true };
 
 describe('mediamtx config generation', () => {
   it('uses native rpiCamera for a ribbon camera without audio', () => {
@@ -35,6 +35,11 @@ describe('mediamtx config generation', () => {
   it('pulls remote nodes over RTSP/TCP', () => {
     const p = pathConfig({ ...usb, source: 'rtsp', rtspUrl: 'rtsp://zero1.local:8554/cam' }, opts);
     expect(p).toMatchObject({ source: 'rtsp://zero1.local:8554/cam', rtspTransport: 'tcp', sourceOnDemand: false });
+  });
+
+  it('puts the node credentials into the pull URL, percent-encoded', () => {
+    const p = pathConfig({ ...usb, source: 'rtsp', rtspUrl: 'rtsp://192.168.1.21:8554/cam', rtspUsername: 'hub', rtspPassword: 'p@ss:w/rd' }, opts);
+    expect(p.source).toBe('rtsp://hub:p%40ss%3Aw%2Frd@192.168.1.21:8554/cam');
   });
 
   it('binds WebRTC/API to localhost, RTSP to the LAN, and records only in security mode', () => {

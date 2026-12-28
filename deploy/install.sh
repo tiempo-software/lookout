@@ -15,6 +15,7 @@
 #   --name NAME             node only: stream name (default cam) -> rtsp://host:8554/NAME
 #   --width/--height/--fps/--bitrate   node only: encoding parameters
 #   --web                   node only: also serve MediaMTX's WebRTC/HLS player pages on the LAN (standalone camera)
+#   --rtsp-user U --rtsp-pass P   node only: require a username/password to read the stream (recommended)
 #   --no-caddy              hub only: skip Caddy (plain HTTP on :3000, LAN-exposed; for testing only)
 set -euo pipefail
 
@@ -25,7 +26,7 @@ RUN_HOME=$(getent passwd "$RUN_USER" | cut -d: -f6)
 . "$REPO/deploy/versions.env"
 eval "$("$REPO/deploy/detect.sh")"
 
-ROLE=""; NEW_HOSTNAME=""; CAMERA=pi; DEVICE=/dev/video0; AUDIO=""; NAME=cam
+ROLE=""; NEW_HOSTNAME=""; CAMERA=pi; DEVICE=/dev/video0; AUDIO=""; NAME=cam; RTSP_USER=""; RTSP_PASS=""
 WIDTH=""; HEIGHT=""; FPS=""; BITRATE=""; WITH_CADDY=1; WEB=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -41,11 +42,17 @@ while [[ $# -gt 0 ]]; do
     --bitrate) BITRATE="$2"; shift 2;;
     --no-caddy) WITH_CADDY=0; shift;;
     --web) WEB=1; shift;;
+    --rtsp-user) RTSP_USER="$2"; shift 2;;
+    --rtsp-pass) RTSP_PASS="$2"; shift 2;;
     -h|--help) sed -n '2,20p' "$0"; exit 0;;
     *) echo "unknown option $1"; exit 2;;
   esac
 done
 [[ "$ROLE" == hub || "$ROLE" == node ]] || { echo "--role hub|node is required"; exit 2; }
+if [[ -n "$RTSP_PASS$RTSP_USER" ]]; then
+  [[ -n "$RTSP_USER" && -n "$RTSP_PASS" ]] || { echo "--rtsp-user and --rtsp-pass go together"; exit 2; }
+  [[ ${#RTSP_PASS} -ge 8 ]] || { echo "--rtsp-pass: at least 8 characters"; exit 2; }
+fi
 # Encoding defaults. USB cameras deliver MJPEG, which ffmpeg decodes in software before the hardware
 # encoder gets it; on a Zero-class board 720p25 saturates every core. The ribbon camera costs almost
 # nothing, so it keeps 720p.
@@ -118,7 +125,10 @@ HFLIP=0
 VFLIP=0
 ENCODER=auto
 WEB=$WEB
+RTSP_USER=$RTSP_USER
+RTSP_PASS=$RTSP_PASS
 ENV
+  chmod 600 /etc/lookout/node.env
   "$REPO/deploy/gen-node-config.sh"
   install_unit lookout-mediamtx.service "$REPO/deploy/systemd/lookout-mediamtx.service" \
     -e "s|__USER__|$RUN_USER|g" -e "s|__WORKDIR__|/etc/lookout|g" \
@@ -135,6 +145,11 @@ ENV
     echo "            Standalone mode is open to the LAN with no login; switch it off (WEB=0) once a hub pulls this node."
   fi
   echo "   stream:  rtsp://$NODE_IP:8554/$NAME"
+  if [[ -n "$RTSP_USER" ]]; then
+    echo "            user '$RTSP_USER' and the password you gave; enter both on the hub's camera form."
+  else
+    echo "            No password: anyone on the LAN can read it. Add one with RTSP_USER/RTSP_PASS in /etc/lookout/node.env."
+  fi
   echo "            Use the IP (give this Pi a DHCP reservation in your router). MediaMTX on the hub cannot"
   echo "            resolve $HOSTNAME_NOW.local: it is a static Go binary that skips the system's mDNS resolver."
   echo "   edit:    /etc/lookout/node.env  then  sudo $REPO/deploy/gen-node-config.sh && sudo systemctl restart lookout-mediamtx"

@@ -36,11 +36,20 @@ export function streamCommand(cam: Camera, opts: GenerateOptions): string {
   return args.join(' ');
 }
 
+/** The URL MediaMTX pulls a node from: the configured URL plus the node's username/password, if any. */
+export function rtspSourceUrl(cam: Camera): string {
+  if (!cam.rtspUsername) return cam.rtspUrl;
+  const u = new URL(cam.rtspUrl);
+  u.username = cam.rtspUsername;
+  u.password = cam.rtspPassword;
+  return u.toString();
+}
+
 export function pathConfig(cam: Camera, opts: GenerateOptions): Record<string, unknown> {
   switch (cam.source) {
     case 'rtsp':
       return {
-        source: cam.rtspUrl,
+        source: rtspSourceUrl(cam),
         sourceOnDemand: false,
         rtspTransport: 'tcp',
       };
