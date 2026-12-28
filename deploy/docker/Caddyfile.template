@@ -1,9 +1,11 @@
 # Caddy for the Lookout hub in Docker (host networking). Written to deploy/docker/Caddyfile by setup.sh.
-# - HTTPS on 443 with Caddy's local CA, proxied to the hub on 127.0.0.1:__PORT__ (PORT in .env).
+# - HTTPS on __HTTPS_PORT__ with Caddy's local CA, proxied to the hub on 127.0.0.1:__PORT__ (PORT in .env).
 # - Plain HTTP only on __HTTP_PORT__ (80 may belong to something else on a shared box), and only for
 #   /ca.crt so phones can fetch the root certificate; everything else redirects to HTTPS.
 {
 	admin off
+	# The site's port (443 unless setup.sh --https-port chose another, e.g. when 443 belongs to another service).
+	https_port __HTTPS_PORT__
 	# Caddy would otherwise open its own HTTP->HTTPS redirect listener on :80, which may belong to
 	# another service on a shared box. The __HTTP_HOSTS__ block below does the redirect on __HTTP_PORT__.
 	auto_https disable_redirects
@@ -22,7 +24,7 @@
 __HTTP_HOSTS__ {
 	import ca_cert
 	handle {
-		redir https://{host}{uri} permanent
+		redir https://{host}__HTTPS_SUFFIX__{uri} permanent
 	}
 }
 

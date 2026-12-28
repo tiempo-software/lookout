@@ -178,7 +178,7 @@ Services and ports on the hub:
 
 | Port | Who | Bound to |
 |---|---|---|
-| 443 / 80 | Caddy (HTTPS site, `/ca.crt` on HTTP) | LAN |
+| 443 / 80 | Caddy (HTTPS site, `/ca.crt` on HTTP). In Docker the ports are chosen by `setup.sh` | LAN |
 | 8189 UDP+TCP | WebRTC media (ICE) | LAN |
 | 8554 | RTSP output for Home Assistant / VLC (needs the RTSP username/password from Settings; off by default) | LAN |
 | 3000 | hub web app | localhost |
@@ -198,6 +198,33 @@ sudo systemctl restart lookout-mediamtx   # also available as a button on the Se
 
 `sudo ./deploy/install.sh --role hub --no-caddy` skips HTTPS. Set `HOST=0.0.0.0` in `.env` to reach the
 app at `http://<ip>:3000`. Safari on iOS will refuse the wake lock and home-screen mode over plain HTTP.
+
+## Running the hub in Docker
+
+The hub does not have to be a Pi: any Linux box with Docker works, including one that already runs other
+containers. Three containers (hub, MediaMTX, Caddy) share the host's network so WebRTC can use the real
+LAN address; state lives in `./data` next to the compose file.
+
+```bash
+git clone https://github.com/tiempo-software/lookout.git && cd lookout
+deploy/docker/setup.sh                # writes .env, ./data and deploy/docker/Caddyfile for this machine
+docker compose up -d --build
+```
+
+The setup script takes options for a shared box where the usual ports are busy. Re-run it with the
+same options after `git pull` (it keeps `.env`), then `docker compose up -d --build`.
+
+| Option | Default | Use it when |
+|---|---|---|
+| `--https-port 8443` | 443 | another service owns 443. The site is then `https://<host>:8443/`; the port is part of the address, the certificate does not care |
+| `--http-port 8080` | 8080 | this port serves only `/ca.crt` over plain HTTP; 80 is left alone because it often belongs to something else |
+| `--port 3100` | 3000 | another container already listens on the hub's localhost port |
+| `--hosts "name.local, 10.0.0.5"` | `<hostname>.local, <hostname>, <LAN IP>` | the names and IPs the certificate must cover |
+
+Open the firewall for the HTTPS port, the HTTP port and 8189 (TCP and UDP) from your LAN, for example
+`sudo ufw allow from 192.168.1.0/24 to any port 8443 proto tcp`. Nothing else needs to be reachable.
+A camera plugged into the Docker host itself needs the device passed through; see the comment in
+`docker-compose.yml`. Logs: `docker compose logs -f hub` (or `mediamtx`, `caddy`).
 
 ---
 
@@ -411,7 +438,7 @@ Common problems:
 
 ## Security notes
 
-* Everything binds to localhost except Caddy (443/80), WebRTC media (8189) and RTSP (8554).
+* Everything binds to localhost except Caddy (443/80, or the ports given to the Docker setup script), WebRTC media (8189) and RTSP (8554).
   RTSP accepts LAN connections only when enabled in Settings, and then only with the configured username
   and password; credentials live in `data/settings.json` and `data/mediamtx.yml`, both written mode 0600.
 * Passwords are hashed with scrypt; sessions are random 256-bit cookies (HttpOnly, SameSite=Lax,

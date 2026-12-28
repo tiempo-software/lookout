@@ -76,9 +76,10 @@ export default async function pageRoutes(app: FastifyInstance) {
 
   // No login needed: a device that does not trust the certificate yet is exactly the one that needs this page.
   app.get('/help', async (req, reply) => {
-    const host = req.hostname.replace(/:\d+$/, '');
-    const caCertUrl = config.caCertUrl || `http://${host}/ca.crt`;
-    return reply.type('text/html').send(helpPage({ settings: getSettings(), user: req.user }, { caCertUrl, siteUrl: `https://${host}/` }));
+    // Behind Caddy the Host header is what the visitor typed, so req.host carries the port when the
+    // site is not on 443 (Docker --https-port); req.hostname never has one.
+    const caCertUrl = config.caCertUrl || `http://${req.hostname}/ca.crt`;
+    return reply.type('text/html').send(helpPage({ settings: getSettings(), user: req.user }, { caCertUrl, siteUrl: `https://${req.host}/` }));
   });
 
   app.get('/logs', { preHandler: requireAdmin }, async (req, reply) => {

@@ -3,7 +3,7 @@
 # All three services use the host's network namespace on purpose:
 #   - WebRTC needs MediaMTX to advertise the host's real LAN IP and receive UDP/TCP 8189 directly;
 #   - the hub reaches MediaMTX on 127.0.0.1 ports that stay bound to localhost (never on the LAN);
-#   - Caddy takes 443 (and the HTTP port chosen in setup.sh) directly.
+#   - Caddy takes the HTTPS and HTTP ports chosen in setup.sh (443 and 8080 by default) directly.
 # Everything the hub and MediaMTX share lives in ./data (settings, users, generated mediamtx.yml,
 # recordings, logs), owned by your user: both containers run with your uid/gid from .env.
 services:
