@@ -53,6 +53,8 @@ export const config = {
   /** systemd unit whose journal holds the MediaMTX + capture output (Pi installs). Empty = read the log file. */
   mediamtxJournalUnit: /^[A-Za-z0-9_.@:-]+$/.test(env('MEDIAMTX_JOURNAL_UNIT', '')) ? env('MEDIAMTX_JOURNAL_UNIT', '') : '',
   caddyRootCert: env('CADDY_ROOT_CERT', ''),
+  /** Plain-HTTP URL where Caddy's root certificate can be downloaded (shown on the Help page). Empty = http://<host>/ca.crt */
+  caCertUrl: env('CA_CERT_URL', ''),
   logLevel: env('LOG_LEVEL', 'info'),
   logPretty: env('LOG_PRETTY', '') === '1',
   streamScript: path.join(REPO_ROOT, 'deploy', 'stream-camera.sh'),

@@ -294,6 +294,9 @@ the desktop (`systemctl get-default` says `graphical.target`) or for `encoder li
 
 ## iPhone / iPad setup
 
+The site's **Help** page (linked from the login page, no login needed) has these steps for iPhone/iPad,
+Mac, Windows, Android and Linux, with the hub's own addresses filled in.
+
 1. **Trust the hub's certificate (once per device).** In Safari open `http://<hub-ip>/ca.crt`
    (plain HTTP). Allow the profile download, then install it under *Settings → General → VPN & Device
    Management*. Finally enable it under *Settings → General → About → Certificate Trust Settings*.

@@ -243,6 +243,7 @@ if [[ $WITH_CADDY == 1 ]]; then
   if [[ -f "$CADDY_ROOT" ]]; then
     install -m 644 "$CADDY_ROOT" /etc/lookout/ca.crt
     grep -q '^CADDY_ROOT_CERT=' "$REPO/.env" && sed -i 's|^CADDY_ROOT_CERT=.*|CADDY_ROOT_CERT=/etc/lookout/ca.crt|' "$REPO/.env" || echo 'CADDY_ROOT_CERT=/etc/lookout/ca.crt' >> "$REPO/.env"
+    grep -q '^CA_CERT_URL=' "$REPO/.env" && sed -i "s|^CA_CERT_URL=.*|CA_CERT_URL=http://$LAN_IP/ca.crt|" "$REPO/.env" || echo "CA_CERT_URL=http://$LAN_IP/ca.crt" >> "$REPO/.env"
     systemctl restart lookout.service
   else
     echo "!! Caddy has not created its root certificate yet; re-run the installer later to publish /ca.crt"

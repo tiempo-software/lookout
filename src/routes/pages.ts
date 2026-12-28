@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { requireAdmin, requireAuth } from '../auth.js';
 import { enabledCameras, findCamera, getSettings } from '../settings.js';
-import { camerasPage, logsPage, playerPage, recordingsPage, settingsPage } from '../views/pages.js';
+import { camerasPage, helpPage, logsPage, playerPage, recordingsPage, settingsPage } from '../views/pages.js';
 import { listUsers } from '../users.js';
 import { platform } from '../platform.js';
 import { config } from '../config.js';
@@ -72,6 +72,13 @@ export default async function pageRoutes(app: FastifyInstance) {
         { users: listUsers(), platform: platform(), mediamtxRestart: Boolean(config.mediamtxRestartCmd) },
       ),
     );
+  });
+
+  // No login needed: a device that does not trust the certificate yet is exactly the one that needs this page.
+  app.get('/help', async (req, reply) => {
+    const host = req.hostname.replace(/:\d+$/, '');
+    const caCertUrl = config.caCertUrl || `http://${host}/ca.crt`;
+    return reply.type('text/html').send(helpPage({ settings: getSettings(), user: req.user }, { caCertUrl, siteUrl: `https://${host}/` }));
   });
 
   app.get('/logs', { preHandler: requireAdmin }, async (req, reply) => {

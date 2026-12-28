@@ -39,6 +39,7 @@ export function loginPage(ctx: Ctx, opts: { error?: string; next?: string; usern
     <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
     <button type="submit" class="primary">Log in</button>
   </form>
+  <p class="muted">Browser warning about the certificate? See <a href="/help">Help</a>.</p>
 </section>`,
   });
 }
@@ -349,6 +350,97 @@ export function logsPage(ctx: Ctx): string {
     </div>
   </div>
   <pre id="logOutput" class="log-output">Loading…</pre>
+</section>`,
+  });
+}
+
+export function helpPage(ctx: Ctx, o: { caCertUrl: string; siteUrl: string }): string {
+  const ca = esc(o.caCertUrl);
+  const site = esc(o.siteUrl);
+  const platforms: { id: string; label: string; body: string }[] = [
+    {
+      id: 'ios',
+      label: 'iPhone / iPad',
+      body: `
+<ol>
+  <li>In Safari open <a href="${ca}">${ca}</a>. Tap <b>Allow</b> when it asks to download a configuration profile.</li>
+  <li>Open <b>Settings</b> &rarr; <b>General</b> &rarr; <b>VPN &amp; Device Management</b>. Tap the <i>Caddy Local Authority</i> profile and tap <b>Install</b>.</li>
+  <li>Open <b>Settings</b> &rarr; <b>General</b> &rarr; <b>About</b> &rarr; <b>Certificate Trust Settings</b> and turn on full trust for the certificate. This step is easy to miss and nothing works without it.</li>
+  <li>Open <a href="${site}">${site}</a> in Safari. It should load without a warning. Tap the share button and <b>Add to Home Screen</b> for an app-style full screen view.</li>
+</ol>`,
+    },
+    {
+      id: 'macos',
+      label: 'Mac',
+      body: `
+<p>In Terminal:</p>
+<pre>curl -o ~/Downloads/lookout-ca.crt ${ca}
+security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db ~/Downloads/lookout-ca.crt</pre>
+<p>The second command asks for your Mac login password. Quit and reopen the browser, then open <a href="${site}">${site}</a>.</p>
+<p>By hand instead: open <a href="${ca}">${ca}</a>, double-click the downloaded file so Keychain Access imports it into the <b>login</b> keychain (not iCloud), double-click <i>Caddy Local Authority</i> in the list, expand <b>Trust</b> and set <i>When using this certificate</i> to <b>Always Trust</b>.</p>`,
+    },
+    {
+      id: 'windows',
+      label: 'Windows',
+      body: `
+<ol>
+  <li>Open <a href="${ca}">${ca}</a> and save the file.</li>
+  <li>Double-click it, click <b>Install Certificate</b>, choose <b>Current User</b>, then <b>Place all certificates in the following store</b> &rarr; <b>Browse</b> &rarr; <b>Trusted Root Certification Authorities</b>. Finish and accept the security warning.</li>
+  <li>Restart the browser and open <a href="${site}">${site}</a>.</li>
+</ol>
+<p>From a Command Prompt instead: <code>certutil -user -addstore Root lookout-ca.crt</code>.</p>
+<p>Firefox keeps its own list: <b>Settings</b> &rarr; <b>Privacy &amp; Security</b> &rarr; <b>Certificates</b> &rarr; <b>View Certificates</b> &rarr; <b>Authorities</b> &rarr; <b>Import</b>, and tick <i>Trust this CA to identify websites</i>.</p>`,
+    },
+    {
+      id: 'android',
+      label: 'Android',
+      body: `
+<ol>
+  <li>Open <a href="${ca}">${ca}</a> in Chrome and download the file.</li>
+  <li>Open <b>Settings</b> &rarr; <b>Security &amp; privacy</b> &rarr; <b>More security settings</b> (or <b>Encryption &amp; credentials</b>) &rarr; <b>Install a certificate</b> &rarr; <b>CA certificate</b>. Tap <b>Install anyway</b> and pick the downloaded file. The exact path varies by phone maker; searching Settings for <i>certificate</i> finds it.</li>
+  <li>Open <a href="${site}">${site}</a> in Chrome. Use the browser menu's <b>Add to Home screen</b> for an app-style view.</li>
+</ol>
+<p>Firefox for Android ignores user-installed certificates unless <i>Use third party CA certificates</i> is enabled in its secret settings; Chrome is simpler.</p>`,
+    },
+    {
+      id: 'linux',
+      label: 'Linux',
+      body: `
+<p>Download the certificate, then add it to the system store:</p>
+<pre>curl -o lookout-ca.crt ${ca}
+# Debian / Ubuntu / Raspberry Pi OS
+sudo cp lookout-ca.crt /usr/local/share/ca-certificates/ &amp;&amp; sudo update-ca-certificates
+# Fedora / RHEL
+sudo cp lookout-ca.crt /etc/pki/ca-trust/source/anchors/ &amp;&amp; sudo update-ca-trust</pre>
+<p>Chrome and Chromium read their own database rather than the system store:</p>
+<pre>certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "Lookout CA" -i lookout-ca.crt    # package libnss3-tools / nss-tools</pre>
+<p>Firefox: <b>Settings</b> &rarr; <b>Privacy &amp; Security</b> &rarr; <b>Certificates</b> &rarr; <b>View Certificates</b> &rarr; <b>Authorities</b> &rarr; <b>Import</b>, and tick <i>Trust this CA to identify websites</i>. Then open <a href="${site}">${site}</a>.</p>`,
+    },
+  ];
+  return layout({
+    title: 'Help',
+    settings: ctx.settings,
+    user: ctx.user,
+    current: '/help',
+    scripts: ['/js/help.js'],
+    body: `
+<section class="card">
+  <h1>Trust the certificate</h1>
+  <p>This site uses HTTPS with its own certificate authority, so each device needs to trust that authority once.
+  Until it does, the browser shows a warning and Safari on iPhone and iPad will not play video. The certificate
+  file is at <a href="${ca}">${ca}</a> (plain HTTP on purpose, so it can be fetched before the site is trusted).</p>
+  <div class="tabs" role="tablist">
+    ${platforms.map((p) => `<button type="button" role="tab" data-tab="${p.id}" aria-selected="false">${p.label}</button>`).join('')}
+  </div>
+  ${platforms.map((p) => `<div class="tab-panel" data-panel="${p.id}" hidden>${p.body}</div>`).join('\n')}
+</section>
+<section class="card">
+  <h2>Afterwards</h2>
+  <ul>
+    <li>Only this certificate authority is trusted, and only on the devices you did this on. It is created on this hub and never leaves your network.</li>
+    <li>If the site still warns, check the address: the certificate covers the names shown by the installer (the hub's hostname and LAN IP), not others.</li>
+    <li>Sound on phones starts muted; tap the player once to unmute.</li>
+  </ul>
 </section>`,
   });
 }

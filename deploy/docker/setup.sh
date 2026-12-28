@@ -33,6 +33,9 @@ if [[ ! -f .env ]]; then
   echo "wrote .env"
 fi
 grep -q '^LOOKOUT_UID=' .env || printf 'LOOKOUT_UID=%s\nLOOKOUT_GID=%s\n' "$(id -u)" "$(id -g)" >> .env
+if [[ -n "$LAN_IP" ]]; then
+  grep -q '^CA_CERT_URL=' .env && sed -i.bak "s|^CA_CERT_URL=.*|CA_CERT_URL=http://$LAN_IP:$HTTP_PORT/ca.crt|" .env && rm -f .env.bak || echo "CA_CERT_URL=http://$LAN_IP:$HTTP_PORT/ca.crt" >> .env
+fi
 if [[ -n "$PORT" ]]; then
   sed -i.bak "s|^PORT=.*|PORT=$PORT|" .env && rm -f .env.bak
 fi

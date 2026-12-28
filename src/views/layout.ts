@@ -22,7 +22,7 @@ export interface NavItem {
 }
 
 export function navFor(settings: Settings, user: AuthUser | undefined, current: string): NavItem[] {
-  if (!user) return [];
+  if (!user) return [{ href: '/help', label: 'Help', active: current.startsWith('/help') }];
   const items: NavItem[] =
     settings.mode === 'baby'
       ? [
@@ -36,6 +36,7 @@ export function navFor(settings: Settings, user: AuthUser | undefined, current: 
   if (user.role === 'admin') {
     items.push({ href: '/settings', label: 'Settings' }, { href: '/logs', label: 'Logs' });
   }
+  items.push({ href: '/help', label: 'Help' });
   return items.map((i) => ({ ...i, active: current.startsWith(i.href) }));
 }
 
