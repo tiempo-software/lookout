@@ -4,7 +4,7 @@
 #
 #   stream-camera.sh --type usb|pi|mac|test --path cam1 [--device /dev/video0] [--audio hw:1,0]
 #                    [--width 1280] [--height 720] [--fps 25] [--bitrate 2000] [--input-format mjpeg|yuyv422|h264]
-#                    [--hflip] [--vflip] [--rtsp-port 8554]
+#                    [--hflip] [--vflip] [--rtsp-port 8554] [--encoder auto|v4l2m2m|libx264]
 #
 # Encoder selection (video):
 #   pi   -> rpicam-vid (hardware H.264 on Pi 2/3/4/Zero, software on Pi 5), piped through ffmpeg to add audio
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 TYPE=""; MTXPATH=""; DEVICE=""; AUDIO=""; WIDTH=1280; HEIGHT=720; FPS=25; BITRATE=2000
-INPUT_FORMAT="mjpeg"; HFLIP=0; VFLIP=0; RTSP_PORT=8554
+INPUT_FORMAT="mjpeg"; HFLIP=0; VFLIP=0; RTSP_PORT=8554; ENCODER="${ENCODER:-auto}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -31,6 +31,7 @@ while [[ $# -gt 0 ]]; do
     --hflip) HFLIP=1; shift;;
     --vflip) VFLIP=1; shift;;
     --rtsp-port) RTSP_PORT="$2"; shift 2;;
+    --encoder) ENCODER="$2"; shift 2;;
     *) echo "unknown argument: $1" >&2; exit 2;;
   esac
 done
@@ -54,16 +55,31 @@ if [[ -n "$AUDIO" ]]; then
 fi
 
 # ---- video encoder ----
+# Explains (on stderr) why the hardware encoder was not used, so the reason shows up in the journal.
 pick_encoder() {
   local model=""
   [[ -r /proc/device-tree/model ]] && model=$(tr -d '\0' < /proc/device-tree/model)
-  if [[ "$(uname -s)" == "Darwin" ]]; then
-    echo videotoolbox
-  elif [[ "$model" == *"Raspberry Pi"* && "$model" != *"Raspberry Pi 5"* ]] && ffmpeg -hide_banner -encoders 2>/dev/null | grep -q h264_v4l2m2m; then
-    echo v4l2m2m
-  else
-    echo libx264
+  if [[ "$ENCODER" != auto ]]; then
+    echo "$ENCODER"; return
   fi
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    echo videotoolbox; return
+  fi
+  if [[ "$model" != *"Raspberry Pi"* ]]; then
+    echo libx264; return
+  fi
+  if [[ "$model" == *"Raspberry Pi 5"* ]]; then
+    log "Pi 5 has no hardware H.264 encoder: using libx264"; echo libx264; return
+  fi
+  if ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -q h264_v4l2m2m; then
+    log "this ffmpeg build has no h264_v4l2m2m encoder: falling back to libx264 (software, slow on a Zero)"
+    echo libx264; return
+  fi
+  if ! ls /dev/video1[0-9] >/dev/null 2>&1; then
+    log "no V4L2 M2M codec device (/dev/video1x): is the bcm2835-codec driver loaded? falling back to libx264"
+    echo libx264; return
+  fi
+  echo v4l2m2m
 }
 
 encoder_args() {

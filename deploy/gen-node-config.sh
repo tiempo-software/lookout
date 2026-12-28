@@ -3,6 +3,7 @@
 # for the hub to pull). Reads /etc/lookout/node.env (written by install.sh) or environment variables:
 #   CAMERA_TYPE=pi|usb   CAMERA_NAME=cam   DEVICE=/dev/video0   AUDIO=plughw:1,0 (optional)
 #   WIDTH=1280 HEIGHT=720 FPS=25 BITRATE=2000 INPUT_FORMAT=mjpeg HFLIP=0 VFLIP=0
+#   ENCODER=auto|v4l2m2m|libx264   force the video encoder (usb only); auto picks the Pi hardware encoder when present
 #   WEB=1   standalone mode: also serve MediaMTX's own WebRTC (:8889) and HLS (:8888) player pages on the
 #           LAN, so the camera can be watched in a browser without a hub (open to the LAN, no login).
 set -euo pipefail
@@ -14,7 +15,7 @@ LOG_FILE=${LOG_FILE:-/var/log/lookout/mediamtx.log}
 
 CAMERA_TYPE=${CAMERA_TYPE:-pi}; CAMERA_NAME=${CAMERA_NAME:-cam}; DEVICE=${DEVICE:-/dev/video0}; AUDIO=${AUDIO:-}
 WIDTH=${WIDTH:-1280}; HEIGHT=${HEIGHT:-720}; FPS=${FPS:-25}; BITRATE=${BITRATE:-2000}
-INPUT_FORMAT=${INPUT_FORMAT:-mjpeg}; HFLIP=${HFLIP:-0}; VFLIP=${VFLIP:-0}; WEB=${WEB:-0}
+INPUT_FORMAT=${INPUT_FORMAT:-mjpeg}; HFLIP=${HFLIP:-0}; VFLIP=${VFLIP:-0}; WEB=${WEB:-0}; ENCODER=${ENCODER:-auto}
 
 bool() { [[ "$1" == 1 || "$1" == true ]] && echo true || echo false; }
 
@@ -33,6 +34,7 @@ Y
   else
     local cmd="$HERE/stream-camera.sh --type $CAMERA_TYPE --path \$MTX_PATH --width $WIDTH --height $HEIGHT --fps $FPS --bitrate $BITRATE"
     [[ "$CAMERA_TYPE" == "usb" ]] && cmd+=" --device '$DEVICE' --input-format $INPUT_FORMAT"
+    [[ "$CAMERA_TYPE" == "usb" && "$ENCODER" != auto ]] && cmd+=" --encoder $ENCODER"
     [[ -n "$AUDIO" ]] && cmd+=" --audio '$AUDIO'"
     [[ "$HFLIP" == 1 ]] && cmd+=" --hflip"
     [[ "$VFLIP" == 1 ]] && cmd+=" --vflip"
@@ -90,6 +92,7 @@ rtspAddress: :8554
 rtspTransports: [tcp, udp]
 rtmp: no
 srt: no
+moq: no
 $(web_block)
 paths:
   $CAMERA_NAME:

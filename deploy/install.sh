@@ -114,6 +114,7 @@ BITRATE=$BITRATE
 INPUT_FORMAT=mjpeg
 HFLIP=0
 VFLIP=0
+ENCODER=auto
 WEB=$WEB
 ENV
   "$REPO/deploy/gen-node-config.sh"

@@ -68,6 +68,10 @@ only the signaling goes through the web app.
 | Pi Zero W / Zero 2 W | node only | Hardware H.264 encoder makes 720p streaming cheap, but it is too small for the web app |
 | Pi 5 | hub | No hardware H.264 encoder: software encode, keep to 720p and 1–2 local cameras |
 
+* **Use the Lite image on nodes and on Pi 2/3 hubs.** The Desktop image keeps a display manager, portals and
+  a compositor resident; on a 512 MB Zero that leaves too little for ffmpeg and the Pi swaps. An existing
+  Desktop install can be switched off without reflashing: `sudo systemctl set-default multi-user.target`
+  and reboot.
 * **Ribbon cameras never have microphones.** Add a cheap USB mic (works on a Zero W via a USB OTG adapter)
   and set it as the camera's *Audio device*.
 * **USB cameras** with built-in mics are the easiest. Check what they can deliver with
