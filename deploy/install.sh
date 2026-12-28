@@ -106,9 +106,11 @@ ENV
   systemctl restart lookout-mediamtx.service
   echo
   echo "== node ready =="
-  echo "   stream:  rtsp://$HOSTNAME_NOW.local:8554/$NAME   (also rtsp://$(hostname -I | awk '{print $1}'):8554/$NAME)"
+  echo "   stream:  rtsp://$(hostname -I | awk '{print $1}'):8554/$NAME"
+  echo "            Use the IP (give this Pi a DHCP reservation in your router). MediaMTX on the hub cannot"
+  echo "            resolve $HOSTNAME_NOW.local: it is a static Go binary that skips the system's mDNS resolver."
   echo "   edit:    /etc/lookout/node.env  then  sudo $REPO/deploy/gen-node-config.sh && sudo systemctl restart lookout-mediamtx"
-  echo "   logs:    journalctl -u lookout-mediamtx -f    or  /var/log/lookout/mediamtx.log"
+  echo "   logs:    journalctl -u lookout-mediamtx -f    (MediaMTX and ffmpeg/rpicam output)"
   echo "   Add it on the hub: Settings -> Cameras -> Source 'Remote node / RTSP URL'."
   exit 0
 fi
@@ -151,10 +153,14 @@ if [[ ! -f "$REPO/.env" ]]; then
   sed -e "s|^SESSION_SECRET=.*|SESSION_SECRET=$(openssl rand -hex 32)|" \
       -e "s|^LOG_PRETTY=.*|LOG_PRETTY=0|" \
       -e "s|^# CADDY_ROOT_CERT=|CADDY_ROOT_CERT=|" \
-      -e "s|^# MEDIAMTX_RESTART_CMD=|MEDIAMTX_RESTART_CMD=|" "$REPO/.env.example" > "$REPO/.env"
+      -e "s|^# MEDIAMTX_RESTART_CMD=|MEDIAMTX_RESTART_CMD=|" \
+      -e "s|^# MEDIAMTX_JOURNAL_UNIT=|MEDIAMTX_JOURNAL_UNIT=|" "$REPO/.env.example" > "$REPO/.env"
   chown "$RUN_USER" "$REPO/.env"; chmod 600 "$REPO/.env"
 fi
+grep -q '^MEDIAMTX_JOURNAL_UNIT=' "$REPO/.env" || echo 'MEDIAMTX_JOURNAL_UNIT=lookout-mediamtx' >> "$REPO/.env"
 sudo -u "$RUN_USER" mkdir -p "$REPO/data/logs" "$REPO/data/recordings"
+# The Logs page reads MediaMTX's journal (that is where ffmpeg/rpicam output ends up).
+getent group systemd-journal >/dev/null && usermod -aG systemd-journal "$RUN_USER" || true
 
 step "allowing the hub to restart MediaMTX without a password"
 echo "$RUN_USER ALL=(root) NOPASSWD: /bin/systemctl restart lookout-mediamtx, /usr/bin/systemctl restart lookout-mediamtx" > /etc/sudoers.d/lookout

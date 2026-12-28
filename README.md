@@ -27,7 +27,7 @@ errors reported by phones' browsers), and an optional password-protected RTSP ou
  │ MediaMTX             │      │ MediaMTX             │
  │  rpiCamera -> RTSP   │      │  ffmpeg -> RTSP      │
  └──────────┬───────────┘      └──────────┬───────────┘
-            │ rtsp://zero1.local:8554/cam │ rtsp://porch.local:8554/cam
+            │ rtsp://192.168.1.21:8554/cam│ rtsp://192.168.1.22:8554/cam
             ▼                             ▼
  ┌───────────────────────────────────────────────────────────┐
  │ HUB (Raspberry Pi 3 or better)                            │
@@ -111,7 +111,7 @@ npm run cli -- list-users | create-user <u> <p> [admin|viewer] | reset-password 
 ```
 
 Runtime state lives in `data/` (git-ignored): `settings.json`, `users.json`, `sessions.json`,
-`mediamtx.yml`, `logs/`, `recordings/`.
+`mediamtx.yml`, `logs/`, `recordings/`, `cache/` (segments being played, pruned after an hour).
 
 ---
 
@@ -119,7 +119,8 @@ Runtime state lives in `data/` (git-ignored): `settings.json`, `users.json`, `se
 
 1. Flash **Raspberry Pi OS Lite** (Bookworm or newer) with Raspberry Pi Imager. Use the 64-bit image on
    a Pi 3/4/5 and the 32-bit image on a Pi 2 or Zero. In the imager's settings enable SSH, set the
-   user, Wi-Fi (if not wired) and a hostname such as `babymonitor`.
+   user, Wi-Fi (if not wired) and a hostname such as `babymonitor`. Give the hub (and every node) a
+   **DHCP reservation** in your router: the HTTPS certificate and the node URLs are tied to the IPs.
 2. SSH in, then:
 
    ```bash
@@ -178,9 +179,14 @@ sudo ./deploy/install.sh --role node --camera pi --hostname nursery-cam
 # optional: --width 1280 --height 720 --fps 25 --bitrate 2000
 ```
 
-The node runs only MediaMTX and publishes `rtsp://nursery-cam.local:8554/cam`. On the hub add a camera
-with source **Remote node / RTSP URL** and that address. Settings for a node are in
-`/etc/lookout/node.env`; after editing run `sudo ./deploy/gen-node-config.sh && sudo systemctl restart lookout-mediamtx`.
+The node runs only MediaMTX and publishes `rtsp://<node-ip>:8554/cam` (the installer prints the exact
+URL). On the hub add a camera with source **Remote node / RTSP URL** and that address. Settings for a
+node are in `/etc/lookout/node.env`; after editing run `sudo ./deploy/gen-node-config.sh && sudo systemctl restart lookout-mediamtx`.
+
+**Use the node's IP address, not `nursery-cam.local`.** MediaMTX is a static Go binary that bypasses the
+system's mDNS resolver, so a `.local` name that works from the shell on the hub still fails inside
+MediaMTX ("no such host" in the MediaMTX log). Give each node a DHCP reservation so the IP stays put. A
+plain hostname (`nursery-cam`) works only if your router's DNS resolves DHCP names.
 
 Nodes pull about 2 Mbit/s per camera over Wi-Fi at the default settings; the hub does not re-encode.
 
@@ -225,6 +231,9 @@ night-mode video brightness; start in night mode; start muted; noise alert on by
 IR light (enable, BCM GPIO pin, active-high).
 
 **Security cameras** — record continuously; retention in days; segment length; grid columns; timestamps.
+Playing a recording copies that segment from MediaMTX into `data/cache/` first (Safari needs byte-range
+support, which MediaMTX's playback server lacks), so a long segment takes a few seconds to start and
+briefly uses that much extra disk; cached copies are removed after an hour.
 
 **Network** — additional hosts MediaMTX advertises for WebRTC (LAN IP, VPN address, hostname); RTSP
 access from the LAN (off by default) with the username and password other devices must present.
@@ -243,7 +252,7 @@ go2rtc WebRTC support and use them in automations:
 * On the hub: **Settings → Network → Allow RTSP access from the LAN**, set a username and password.
 * In HA: **Settings → Devices & services → Add integration → Generic Camera**
   Stream source: `rtsp://USER:PASSWORD@<hub-ip>:8554/<camera id>`.
-* Nodes can also be added directly (`rtsp://nursery-cam.local:8554/cam`).
+* Nodes can also be added directly (`rtsp://<node-ip>:8554/cam`).
 * Ideas: switch the IR light from HA (a smart plug or an ESPHome relay) instead of GPIO, send a push
   notification when HA detects sound, show the camera on a wall tablet.
 
@@ -266,17 +275,23 @@ can be developed.
 ## Logging and troubleshooting
 
 * **Logs page** (admins): tails the web app log (`data/logs/app.N.log`, JSON lines, rotated daily /
-  10 MB, 7 kept), the MediaMTX log (`data/logs/mediamtx.log`, includes ffmpeg/rpicam output), and
-  **browser errors** posted by phones and iPads (`window.onerror` → `/api/client-log`). Each has a
-  download button.
-* `journalctl -u lookout|mediamtx|caddy` holds the same output on the Pi.
+  10 MB, 7 kept), the **MediaMTX + camera capture** log, and **browser errors** posted by phones and
+  iPads (`window.onerror` → `/api/client-log`). Each has a download button.
+* The capture commands (ffmpeg, `rpicam-vid`) print to MediaMTX's stdout, which MediaMTX never writes
+  to its own log file. On the Pi that output is in journald, so the installer sets
+  `MEDIAMTX_JOURNAL_UNIT=lookout-mediamtx` in `.env` and the Logs page reads
+  `journalctl -u lookout-mediamtx` (the service user is added to the `systemd-journal` group). In
+  development the page falls back to `data/logs/mediamtx.log`, which holds MediaMTX's own lines only;
+  ffmpeg output appears in the `npm run dev:all` terminal.
+* `journalctl -u lookout|lookout-mediamtx|caddy` holds everything on the Pi.
 * `/healthz` returns `{ "ok": true }` for uptime checks.
 
 Common problems:
 
 | Symptom | Check |
 |---|---|
-| Camera shows *offline · retrying* | Settings → Stream status. Then the MediaMTX log: wrong `/dev/video*`, unsupported resolution/format, ALSA device busy, missing camera permission (macOS) |
+| Camera shows *offline · retrying* | Settings → Stream status. Then Logs → *MediaMTX + camera capture* (or `journalctl -u lookout-mediamtx`): wrong `/dev/video*`, unsupported resolution/format, ALSA device busy, missing camera permission (macOS) |
+| Remote node *not ready*, MediaMTX log says *no such host* | You used a `.local` name. Use the node's IP (see [Adding camera nodes](#adding-camera-nodes-extra-pis)) |
 | Video but no audio | Ribbon cameras have no mic; set an audio device. `arecord -l` lists ALSA devices. Audio must be Opus; the capture script handles that |
 | Connects on LAN but not over VPN | Add the hub's LAN IP to *Additional WebRTC hosts*; make sure UDP/TCP 8189 pass through the tunnel |
 | Safari says the certificate is not trusted | Finish both halves of the iOS certificate steps (install *and* enable full trust) |
@@ -313,6 +328,7 @@ src/                 hub web app (TypeScript, Fastify)
   users.ts sessions.ts auth.ts   accounts, sessions, auth plugin (CSRF, roles)
   mediamtx/config.ts generates data/mediamtx.yml from settings
   mediamtx/api.ts    MediaMTX control API + playback client
+  recordings.ts      segment cache + byte-range serving for the recordings player
   routes/            pages, login/setup, API, WHEP proxy
   views/             HTML templates
   light.ts           IR illuminator GPIO control

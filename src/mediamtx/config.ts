@@ -6,7 +6,8 @@ import type { Camera, Settings } from '../settings.js';
 
 export interface GenerateOptions {
   recordingsDir: string;
-  logFile: string;
+  /** Also write MediaMTX's own log here (never rotated by MediaMTX). Omit on the Pi, where journald has it. */
+  logFile?: string;
   streamScript: string;
   rtspPort: number;
 }
@@ -100,8 +101,9 @@ export function generateMediamtxConfig(settings: Settings, opts: GenerateOptions
 
   return {
     logLevel: 'info',
-    logDestinations: ['stdout', 'file'],
-    logFile: opts.logFile,
+    // Note: output of runOnInit commands (ffmpeg, rpicam-vid) goes to MediaMTX's stdout only, never to logFile.
+    logDestinations: opts.logFile ? ['stdout', 'file'] : ['stdout'],
+    ...(opts.logFile ? { logFile: opts.logFile } : {}),
     readTimeout: '10s',
     writeTimeout: '10s',
     writeQueueSize: 1024,
@@ -150,7 +152,8 @@ export function generateMediamtxConfig(settings: Settings, opts: GenerateOptions
 export function defaultGenerateOptions(): GenerateOptions {
   return {
     recordingsDir: config.recordingsDir,
-    logFile: path.join(config.logsDir, 'mediamtx.log'),
+    // On the Pi (journal unit configured) journald keeps and rotates the log; a file copy would grow forever.
+    logFile: config.mediamtxJournalUnit ? undefined : path.join(config.logsDir, 'mediamtx.log'),
     streamScript: config.streamScript,
     rtspPort: config.mediamtxRtspPort,
   };

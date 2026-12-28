@@ -6,6 +6,7 @@ OS=$(uname -s)
 ARCH=$(uname -m)
 MODEL=""
 [[ -r /proc/device-tree/model ]] && MODEL=$(tr -d '\0' < /proc/device-tree/model)
+MODEL=${LOOKOUT_MODEL:-$MODEL}   # LOOKOUT_MODEL overrides the detected board (used by the tests)
 
 IS_PI=0; [[ "$MODEL" == *"Raspberry Pi"* ]] && IS_PI=1
 IS_PI5=0; [[ "$MODEL" == *"Raspberry Pi 5"* ]] && IS_PI5=1
@@ -33,11 +34,13 @@ esac
 
 # Rough capability class
 if [[ $IS_PI == 1 ]]; then
+  # Order matters: the Pi 2/3/4 are "Raspberry Pi N Model B Rev x", so anything that mentions
+  # "Model B" must be tested only after the numbered boards are ruled out. The original B and B+
+  # have no number ("Raspberry Pi Model B Rev 2") and are matched by prefix.
   case "$MODEL" in
-    *"Zero W"*|*"Zero 2"*|*"Model A"*|*"Model B Rev"*) CLASS=node-only;;   # Zero / original Pi: camera node only
+    *"Zero"*|*"Model A"*|"Raspberry Pi Model B"*) CLASS=node-only;;   # 512 MB or less: camera node only
     *"Pi 2"*)  CLASS=hub-light;;    # hub OK if wired; 1-2 cameras
-    *"Pi 3"*)  CLASS=hub;;
-    *"Pi 4"*|*"Pi 5"*|*"Compute Module"*) CLASS=hub;;
+    *"Pi 3"*|*"Pi 4"*|*"Pi 5"*|*"Pi 400"*|*"Pi 500"*|*"Compute Module"*) CLASS=hub;;
     *)         CLASS=hub-light;;
   esac
 else

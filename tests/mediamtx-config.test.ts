@@ -56,6 +56,15 @@ describe('mediamtx config generation', () => {
     expect(() => YAML.parse(YAML.stringify(sec))).not.toThrow();
   });
 
+  it('logs to a file only when one is given (journald keeps it on the Pi)', () => {
+    const withFile = generateMediamtxConfig(SettingsSchema.parse({ cameras: [usb] }), opts) as any;
+    expect(withFile.logDestinations).toEqual(['stdout', 'file']);
+    expect(withFile.logFile).toBe('/data/logs/mediamtx.log');
+    const journal = generateMediamtxConfig(SettingsSchema.parse({ cameras: [usb] }), { ...opts, logFile: undefined }) as any;
+    expect(journal.logDestinations).toEqual(['stdout']);
+    expect(journal).not.toHaveProperty('logFile');
+  });
+
   it('exposes RTSP to the LAN only when enabled, and then only with credentials', () => {
     const off = generateMediamtxConfig(SettingsSchema.parse({ cameras: [usb] }), opts) as any;
     expect(off.authInternalUsers).toHaveLength(1);

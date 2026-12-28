@@ -73,4 +73,4 @@ paths:
 $(path_block)
 Y
 echo "wrote $OUT (camera '$CAMERA_NAME', type $CAMERA_TYPE)"
-echo "hub should pull: rtsp://$(hostname).local:8554/$CAMERA_NAME"
+echo "hub should pull: rtsp://$(hostname -I 2>/dev/null | awk '{print $1}'):8554/$CAMERA_NAME   (use the IP, not $(hostname).local; see README)"

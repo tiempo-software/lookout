@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import type { FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
 import { requireAdmin, requireAuth } from '../auth.js';
 import { config } from '../config.js';
 import { MEDIAMTX_LOG_FILE, currentAppLogFile, getClientLogs, logger, pushClientLog } from '../logger.js';
-import { listPaths, listRecordings, recordingUrl } from '../mediamtx/api.js';
+import { listPaths, listRecordings } from '../mediamtx/api.js';
+import { SegmentError, fetchSegment, parseRange, pruneSegmentCache } from '../recordings.js';
 import { writeMediamtxConfig } from '../mediamtx/config.js';
 import { lightState, setLight } from '../light.js';
 import { platform } from '../platform.js';
@@ -39,6 +41,30 @@ function errorMessage(err: unknown): string {
     return err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
   }
   return (err as Error).message ?? String(err);
+}
+
+const execFileP = promisify(execFile);
+
+/**
+ * The MediaMTX log, including what the capture script and ffmpeg print: MediaMTX passes its child
+ * processes' output to its own stdout, not to its log file. On the Pi that output lives in journald,
+ * so when MEDIAMTX_JOURNAL_UNIT is set we read the unit's journal (the service user must be in the
+ * systemd-journal group; the installer does that). Elsewhere, fall back to the log file.
+ */
+async function readMediamtxLog(lines: number): Promise<{ text: string; file?: string }> {
+  if (config.mediamtxJournalUnit) {
+    try {
+      const { stdout } = await execFileP(
+        'journalctl',
+        ['-u', config.mediamtxJournalUnit, '-n', String(lines), '--no-pager', '-o', 'short-iso', '--no-hostname'],
+        { timeout: 10_000, maxBuffer: 16 * 1024 * 1024 },
+      );
+      return { text: stdout.trimEnd(), file: `journalctl -u ${config.mediamtxJournalUnit}` };
+    } catch (err) {
+      log.warn({ err: errorMessage(err) }, 'journalctl failed; falling back to the MediaMTX log file');
+    }
+  }
+  return { text: tailFile(MEDIAMTX_LOG_FILE, lines), file: MEDIAMTX_LOG_FILE };
 }
 
 export default async function apiRoutes(app: FastifyInstance) {
@@ -141,12 +167,33 @@ export default async function apiRoutes(app: FastifyInstance) {
       if (!cam) return reply.code(404).send({ error: 'unknown camera' });
       const start = req.query.start ?? '';
       const duration = Number(req.query.duration);
-      if (!/^\d{4}-\d{2}-\d{2}T[\d:.+\-Z]+$/.test(start) || !(duration > 0)) return reply.code(400).send({ error: 'bad range' });
-      const res = await fetch(recordingUrl(cam.id, start, duration), { signal: AbortSignal.timeout(30_000) });
-      if (!res.ok || !res.body) return reply.code(res.status).send({ error: 'segment not available' });
-      reply.header('content-type', res.headers.get('content-type') ?? 'video/mp4');
+      if (!/^\d{4}-\d{2}-\d{2}T[\d:.+\-Z]+$/.test(start) || !(duration > 0) || duration > 24 * 3600) {
+        return reply.code(400).send({ error: 'bad range' });
+      }
+      pruneSegmentCache();
+      let file: string;
+      try {
+        file = await fetchSegment(cam.id, start, duration);
+      } catch (err) {
+        const status = err instanceof SegmentError ? err.status : 502;
+        if (status >= 500) log.warn({ camera: cam.id, start, err: errorMessage(err) }, 'segment fetch failed');
+        return reply.code(status).send({ error: errorMessage(err) });
+      }
+      // Served from disk with byte-range support: Safari will not play (or seek) without it.
+      const size = fs.statSync(file).size;
+      reply.header('content-type', 'video/mp4');
+      reply.header('accept-ranges', 'bytes');
       reply.header('cache-control', 'private, max-age=3600');
-      return reply.send(res.body);
+      const range = parseRange(req.headers.range, size);
+      if (range === 'unsatisfiable') return reply.code(416).header('content-range', `bytes */${size}`).send();
+      if (range) {
+        reply.code(206);
+        reply.header('content-range', `bytes ${range.start}-${range.end}/${size}`);
+        reply.header('content-length', range.end - range.start + 1);
+        return reply.send(fs.createReadStream(file, { start: range.start, end: range.end }));
+      }
+      reply.header('content-length', size);
+      return reply.send(fs.createReadStream(file));
     },
   );
 
@@ -169,22 +216,29 @@ export default async function apiRoutes(app: FastifyInstance) {
     },
   );
 
-  const logFile = (source: string): string | undefined =>
-    source === 'app' ? currentAppLogFile() : source === 'mediamtx' ? MEDIAMTX_LOG_FILE : undefined;
-
   app.get<{ Querystring: { source?: string; lines?: string } }>('/api/logs', { preHandler: requireAdmin }, async (req, reply) => {
     const source = req.query.source ?? 'app';
     const lines = Math.min(Math.max(Number(req.query.lines) || 300, 10), 2000);
     if (source === 'browser') {
       return { source, entries: getClientLogs() };
     }
-    if (source !== 'app' && source !== 'mediamtx') return reply.code(400).send({ error: 'unknown source' });
-    const file = logFile(source);
+    if (source === 'mediamtx') {
+      const r = await readMediamtxLog(lines);
+      return { source, ...r };
+    }
+    if (source !== 'app') return reply.code(400).send({ error: 'unknown source' });
+    const file = currentAppLogFile();
     return { source, file, text: file ? tailFile(file, lines) : '' };
   });
 
   app.get<{ Querystring: { source?: string } }>('/api/logs/download', { preHandler: requireAdmin }, async (req, reply) => {
-    const file = logFile(req.query.source ?? 'app');
+    const source = req.query.source ?? 'app';
+    if (source === 'mediamtx' && config.mediamtxJournalUnit) {
+      const r = await readMediamtxLog(20_000);
+      reply.header('content-disposition', 'attachment; filename="mediamtx-journal.log"');
+      return reply.type('text/plain').send(r.text + '\n');
+    }
+    const file = source === 'app' ? currentAppLogFile() : source === 'mediamtx' ? MEDIAMTX_LOG_FILE : undefined;
     if (!file || !fs.existsSync(file)) return reply.code(404).send('no log file');
     reply.header('content-disposition', `attachment; filename="${path.basename(file)}"`);
     return reply.type('text/plain').send(fs.createReadStream(file));

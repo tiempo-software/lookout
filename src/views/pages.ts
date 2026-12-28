@@ -217,7 +217,7 @@ ${jsonScript('settings-data', { settings: s, platform: extra.platform, users: ex
           </select></label>
           <label data-for="usb mac">Video device <input data-f="device" placeholder="/dev/video0"></label>
           <label data-for="usb">Input format <select data-f="inputFormat"><option value="mjpeg">MJPEG</option><option value="yuyv422">YUYV (raw)</option><option value="h264">H.264 (camera encodes)</option></select></label>
-          <label data-for="rtsp">RTSP URL <input data-f="rtspUrl" placeholder="rtsp://zero1.local:8554/cam"></label>
+          <label data-for="rtsp">RTSP URL (use the node's IP, not .local) <input data-f="rtspUrl" placeholder="rtsp://192.168.1.21:8554/cam"></label>
           <label data-for="pi usb mac">Audio device <input data-f="audioDevice" placeholder="hw:1,0 (empty = no audio)"></label>
           <label data-for="pi usb mac">Width <input data-f="width" type="number" min="160" max="1920" step="2"></label>
           <label data-for="pi usb mac">Height <input data-f="height" type="number" min="120" max="1080" step="2"></label>
@@ -317,7 +317,7 @@ export function logsPage(ctx: Ctx): string {
     <div class="row">
       <select id="logSource">
         <option value="app">Web app (app.log)</option>
-        <option value="mediamtx">MediaMTX (mediamtx.log)</option>
+        <option value="mediamtx">MediaMTX + camera capture (ffmpeg / rpicam)</option>
         <option value="browser">Browser errors (phones / iPad)</option>
       </select>
       <label class="inline-check"><input type="checkbox" id="logFollow" checked> Auto-refresh</label>

@@ -48,6 +48,8 @@ export const config = {
   mediamtxPlayback: env('MEDIAMTX_PLAYBACK', 'http://127.0.0.1:9996'),
   mediamtxRtspPort: Number(env('MEDIAMTX_RTSP_PORT', '8554')),
   mediamtxRestartCmd: env('MEDIAMTX_RESTART_CMD', ''),
+  /** systemd unit whose journal holds the MediaMTX + capture output (Pi installs). Empty = read the log file. */
+  mediamtxJournalUnit: /^[A-Za-z0-9_.@:-]+$/.test(env('MEDIAMTX_JOURNAL_UNIT', '')) ? env('MEDIAMTX_JOURNAL_UNIT', '') : '',
   caddyRootCert: env('CADDY_ROOT_CERT', ''),
   logLevel: env('LOG_LEVEL', 'info'),
   logPretty: env('LOG_PRETTY', '') === '1',
