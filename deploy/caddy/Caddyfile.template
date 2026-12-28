@@ -27,7 +27,10 @@ __HOSTS__ {
 	tls internal
 	encode zstd gzip
 	header {
-		Strict-Transport-Security "max-age=31536000"
+		# No HSTS: browsers would then force HTTPS on every port of this hostname (breaking the plain-HTTP /ca.crt
+		# port) and refuse to let you past a warning if the local CA is ever regenerated. max-age=0 clears an
+		# entry a browser already stored from an earlier version.
+		Strict-Transport-Security "max-age=0"
 		-Server
 	}
 	reverse_proxy 127.0.0.1:3000 {

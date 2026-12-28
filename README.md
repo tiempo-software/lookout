@@ -402,6 +402,7 @@ Common problems:
 | Video but no audio | Ribbon cameras have no mic; set an audio device. `arecord -l` lists ALSA devices. Audio must be Opus; the capture script handles that |
 | Connects on LAN but not over VPN | Add the hub's LAN IP to *Additional WebRTC hosts*; make sure UDP/TCP 8189 pass through the tunnel |
 | Safari says the certificate is not trusted | Finish both halves of the iOS certificate steps (install *and* enable full trust) |
+| `ERR_SSL_PROTOCOL_ERROR` on the plain-HTTP `/ca.crt` port | The browser is forcing HTTPS on that hostname (an old HSTS entry). Use the IP form of the link, or visit the HTTPS site once so the updated header clears it |
 | High CPU on the hub | Lower resolution/FPS, or use a node so the hub only forwards. Pi 5 has no hardware encoder |
 | Settings page says MediaMTX unreachable | `systemctl status lookout-mediamtx`; the config is `data/mediamtx.yml` |
 | Locked out | `npm run cli -- reset-password <user> <newpass>` on the hub |
