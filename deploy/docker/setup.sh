@@ -38,7 +38,11 @@ if [[ -n "$PORT" ]]; then
 fi
 PORT=$(grep '^PORT=' .env | cut -d= -f2); PORT=${PORT:-3000}
 if command -v ss >/dev/null && ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$PORT$"; then
-  echo "!! something already listens on port $PORT; re-run with --port <free port> (the hub only binds it on 127.0.0.1)"
+  if curl -fsS -m 2 "http://127.0.0.1:$PORT/healthz" 2>/dev/null | grep -q '"ok":true'; then
+    echo "port $PORT is already served by a running Lookout hub (fine on a re-run)"
+  else
+    echo "!! something already listens on port $PORT; re-run with --port <free port> (the hub only binds it on 127.0.0.1)"
+  fi
 fi
 mkdir -p data/logs data/recordings
 
