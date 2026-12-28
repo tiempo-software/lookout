@@ -25,7 +25,10 @@ export function navFor(settings: Settings, user: AuthUser | undefined, current: 
   if (!user) return [];
   const items: NavItem[] =
     settings.mode === 'baby'
-      ? [{ href: '/monitor', label: 'Monitor' }]
+      ? [
+          { href: '/monitor', label: 'Monitor' },
+          { href: '/cameras', label: 'Cameras' },
+        ]
       : [
           { href: '/cameras', label: 'Cameras' },
           { href: '/recordings', label: 'Recordings' },
@@ -42,8 +45,8 @@ export interface LayoutOptions {
   user?: AuthUser;
   current: string;
   body: string;
-  /** full-bleed pages (the player) hide the header chrome */
-  fullscreen?: boolean;
+  /** 'page' (default): centered column. 'fill': the rest of the viewport under the header (the player). */
+  mainClass?: 'page' | 'fill';
   scripts?: string[];
   bodyClass?: string;
 }
@@ -69,17 +72,13 @@ export function layout(o: LayoutOptions): string {
 <link rel="stylesheet" href="/css/app.css">
 <title>${esc(o.title)} · ${esc(o.settings.siteName)}</title>
 </head>
-<body class="${esc([o.fullscreen ? 'fullscreen' : '', o.bodyClass ?? ''].join(' ').trim())}" data-mode="${esc(o.settings.mode)}">
-${
-  o.fullscreen
-    ? ''
-    : `<header class="topbar">
+<body class="${esc(o.bodyClass ?? '')}" data-mode="${esc(o.settings.mode)}">
+<header class="topbar">
   <a class="brand" href="/">${esc(o.settings.siteName)}</a>
   <nav>${nav.map((n) => `<a href="${esc(n.href)}"${n.active ? ' class="active"' : ''}>${esc(n.label)}</a>`).join('')}
   ${o.user ? `<form method="post" action="/logout" class="inline"><button class="link" type="submit">Log out (${esc(o.user.username)})</button></form>` : ''}</nav>
-</header>`
-}
-<main class="${o.fullscreen ? 'full' : 'page'}">
+</header>
+<main class="${o.mainClass ?? 'page'}">
 ${o.body}
 </main>
 ${scripts}

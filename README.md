@@ -11,7 +11,7 @@ Two modes, switched from the Settings page:
 
 | Mode | What you get |
 |---|---|
-| **Baby monitor** | One camera full screen, audio level meter, noise alert (flash + beep), night mode (dim red UI, dimmed video), keep-screen-awake, camera switcher, IR illuminator toggle |
+| **Baby monitor** | One camera at a time with audio level meter, noise alert (flash + beep), night mode (dim red UI, dimmed video), keep-screen-awake, IR illuminator toggle; a 2x2 Cameras grid to pick from (empty slots lead to the camera settings) |
 | **Security cameras** | Grid of all cameras with live timestamps, click-through single view, continuous recording with retention, recordings browser |
 
 Both modes share: login with admin/viewer roles, a Settings page, a Logs page (web app, MediaMTX, and
@@ -313,7 +313,11 @@ the desktop (`systemctl get-default` says `graphical.target`) or for `encoder li
 ## Settings reference
 
 **Mode** — Baby monitor or Security cameras. The home page, navigation and per-mode features change
-immediately. Recording only runs in security mode.
+immediately. Recording only runs in security mode. Cameras are shared: every camera appears in both
+modes, so switching modes never loses one.
+
+The player keeps the site header so the menu stays reachable; the full-screen button in its control bar
+hides the header and browser chrome until you leave full screen (Escape, or the same button).
 
 **Cameras** — each has an id (used in URLs and the RTSP path), a name, a source, resolution, FPS,
 bitrate, optional audio device and flips. A remote node has a URL plus the node's username and password.

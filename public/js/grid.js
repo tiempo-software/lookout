@@ -1,7 +1,7 @@
 (function () {
   const cfg = JSON.parse(document.getElementById('grid-config').textContent);
   const players = [];
-  document.querySelectorAll('.tile').forEach((tile) => {
+  document.querySelectorAll('.tile[data-camera]').forEach((tile) => {
     const id = tile.dataset.camera;
     const video = tile.querySelector('video');
     const statusEl = tile.querySelector('.tile-status');

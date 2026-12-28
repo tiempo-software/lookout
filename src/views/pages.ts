@@ -19,6 +19,7 @@ const ICONS = {
   moon: svg('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
   bell: svg('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>'),
   light: svg('<path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.1 14.4A6 6 0 1 0 8.9 14.4 4 4 0 0 1 10 17v1h4v-1a4 4 0 0 1 1.1-2.6z"/>'),
+  plus: svg('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
   fullscreen: svg('<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>'),
 };
 
@@ -88,8 +89,8 @@ export function playerPage(ctx: Ctx, cfg: PlayerConfig): string {
     settings: ctx.settings,
     user: ctx.user,
     current: isBaby ? '/monitor' : '/cameras',
-    fullscreen: true,
-    bodyClass: isBaby && cfg.baby.nightMode ? 'night' : '',
+    mainClass: 'fill',
+    bodyClass: ['player-page', isBaby && cfg.baby.nightMode ? 'night' : ''].join(' ').trim(),
     scripts: ['/js/whep.js', '/js/player.js'],
     body: `
 ${jsonScript('player-config', cfg)}
@@ -101,7 +102,7 @@ ${jsonScript('player-config', cfg)}
 
   <div class="controls" id="controls">
     <div class="controls-left">
-      <a class="btn icon" href="${isBaby ? '/settings' : '/cameras'}" title="${isBaby ? 'Settings' : 'All cameras'}">${isBaby ? ICONS.settings : ICONS.grid}</a>
+      <a class="btn icon" href="/cameras" title="All cameras">${ICONS.grid}</a>
       ${
         cams.length > 1
           ? `<select id="cameraSelect" class="btn" title="Camera">${cams
@@ -127,7 +128,21 @@ ${jsonScript('player-config', cfg)}
 }
 
 export function camerasPage(ctx: Ctx, cameras: Camera[]): string {
-  const cols = ctx.settings.security.gridColumns;
+  const isBaby = ctx.settings.mode === 'baby';
+  const cols = isBaby ? 2 : ctx.settings.security.gridColumns;
+  const tileHref = (id: string) => (isBaby ? `/monitor?camera=${encodeURIComponent(id)}` : `/camera/${encodeURIComponent(id)}`);
+  const tiles = cameras.map(
+    (c) => `<a class="tile" href="${esc(tileHref(c.id))}" data-camera="${esc(c.id)}">
+  <video autoplay muted playsinline></video>
+  <div class="tile-label"><span>${esc(c.name)}</span><span class="tile-status">…</span></div>
+</a>`,
+  );
+  // Baby monitor: fill the 2x2 grid with "add a camera" slots for admins.
+  if (isBaby && ctx.user?.role === 'admin') {
+    for (let i = cameras.length; i < 4; i++) {
+      tiles.push(`<a class="tile tile-add" href="/settings#cameras" title="Add camera">${ICONS.plus}<span>Add camera</span></a>`);
+    }
+  }
   return layout({
     title: 'Cameras',
     settings: ctx.settings,
@@ -135,19 +150,12 @@ export function camerasPage(ctx: Ctx, cameras: Camera[]): string {
     current: '/cameras',
     scripts: ['/js/whep.js', '/js/grid.js'],
     body: `
-${jsonScript('grid-config', { cameras: cameras.map((c) => ({ id: c.id, name: c.name })), showTimestamps: ctx.settings.security.showTimestamps })}
+${jsonScript('grid-config', { cameras: cameras.map((c) => ({ id: c.id, name: c.name })), showTimestamps: !isBaby && ctx.settings.security.showTimestamps })}
 ${
-  cameras.length === 0
-    ? `<section class="card"><h1>No cameras yet</h1><p>Add a camera in <a href="/settings">Settings</a>.</p></section>`
+  tiles.length === 0
+    ? `<section class="card"><h1>No cameras yet</h1><p>Add a camera in <a href="/settings#cameras">Settings</a>.</p></section>`
     : `<div class="grid" style="--cols:${cols}">
-${cameras
-  .map(
-    (c) => `<a class="tile" href="/camera/${esc(c.id)}" data-camera="${esc(c.id)}">
-  <video autoplay muted playsinline></video>
-  <div class="tile-label"><span>${esc(c.name)}</span><span class="tile-status">…</span></div>
-</a>`,
-  )
-  .join('\n')}
+${tiles.join('\n')}
 </div>`
 }`,
   });
