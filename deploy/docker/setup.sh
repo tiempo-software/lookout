@@ -65,6 +65,11 @@ sed -e "s|__HOSTS__|$HOSTS|" -e "s|__HTTP_HOSTS__|$HTTP_HOSTS|" \
     -e "s|__HTTP_PORT__|$HTTP_PORT|" -e "s|__PORT__|$PORT|" \
   deploy/docker/Caddyfile.template > deploy/docker/Caddyfile
 echo "wrote deploy/docker/Caddyfile for: $HOSTS  (HTTPS on :$HTTPS_PORT, HTTP on :$HTTP_PORT for /ca.crt only; hub on 127.0.0.1:$PORT)"
+# The Caddyfile is bind-mounted, and "docker compose up -d" only recreates a container whose own settings
+# changed, so a new Caddyfile alone would leave the old one running. Putting its hash into the container's
+# environment makes compose recreate Caddy whenever the file changes.
+CADDY_HASH=$( (sha256sum deploy/docker/Caddyfile 2>/dev/null || shasum -a 256 deploy/docker/Caddyfile) | cut -c1-16)
+grep -q '^CADDYFILE_HASH=' .env && sed -i.bak "s|^CADDYFILE_HASH=.*|CADDYFILE_HASH=$CADDY_HASH|" .env && rm -f .env.bak || echo "CADDYFILE_HASH=$CADDY_HASH" >> .env
 
 FIRST=$(echo "$HOSTS" | cut -d, -f1 | sed 's/^ *//; s/ *$//')
 cat <<MSG

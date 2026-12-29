@@ -45,6 +45,10 @@ services:
     network_mode: host
     restart: unless-stopped
     depends_on: [hub]
+    environment:
+      # Hash of the Caddyfile, written by setup.sh: a changed value makes "up -d" recreate this container
+      # so Caddy reads the new file (it does not watch the file, and its admin API is off).
+      CADDYFILE_HASH: ${CADDYFILE_HASH:-}
     volumes:
       - ./deploy/docker/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
